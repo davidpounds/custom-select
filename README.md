@@ -1,4 +1,8 @@
-# rich-input
+# custom-select
+
+This takes Bramus' `<rich-input>` code and adapts it for a simpler searchable select
+
+Original README below
 
 > A rich input field `<rich-input>` with keyword-based autocomplete and in-input highlighting powered by `<datalist>`, the **OpaqueRange API**, and the **CSS Custom Highlight API**.
 
