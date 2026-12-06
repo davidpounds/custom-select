@@ -1,5 +1,12 @@
 // @ts-check
 
+/**
+ * @typedef {object} EventHandler
+ * @property {EventTarget | null} target
+ * @property {string} type
+ * @property {EventListener} handler
+ */
+
 export default class CustomSelect extends HTMLElement {
   static formAssociated = true;
 
@@ -75,6 +82,33 @@ export default class CustomSelect extends HTMLElement {
     return Array.from(options);
   }
 
+  /** @type {EventHandler[]} */
+  get #EVENT_HANDLERS() {
+    return [
+      {
+        target: this.#filter,
+        type: "input",
+        handler: this.#filterInputHandlerBound,
+      },
+      {
+        target: this.#optionsPopover,
+        type: "beforetoggle",
+        handler: this.#optionsPopoverBeforeToggleHandlerBound,
+      },
+      {
+        target: this.#optionsPopover,
+        type: "toggle",
+        handler: this.#optionsPopoverToggleHandlerBound,
+      },
+      {
+        target: this.#optionsPopover,
+        type: "click",
+        handler: this.#optionsPopoverClickHandlerBound,
+      },
+      { target: this, type: "keydown", handler: this.#keydownHandlerBound },
+    ];
+  }
+
   constructor() {
     super();
     this.#shadowRoot = this.attachShadow({ mode: "open" });
@@ -85,27 +119,21 @@ export default class CustomSelect extends HTMLElement {
 
   connectedCallback() {
     this.#updateSelectedValueButtonText();
-    this.#filter?.addEventListener("input", this.#filterInputHandlerBound);
-    this.#optionsPopover?.addEventListener(
-      "beforetoggle",
-      this.#optionsPopoverBeforeToggleHandlerBound,
-    );
-    this.#optionsPopover?.addEventListener(
-      "click",
-      this.#optionsPopoverClickHandlerBound,
-    );
+    this.#EVENT_HANDLERS.forEach((eventHandler) => {
+      eventHandler.target?.addEventListener(
+        eventHandler.type,
+        eventHandler.handler,
+      );
+    });
   }
 
   disconnectedCallback() {
-    this.#filter?.removeEventListener("input", this.#filterInputHandlerBound);
-    this.#optionsPopover?.removeEventListener(
-      "beforetoggle",
-      this.#optionsPopoverBeforeToggleHandlerBound,
-    );
-    this.#optionsPopover?.removeEventListener(
-      "click",
-      this.#optionsPopoverClickHandlerBound,
-    );
+    this.#EVENT_HANDLERS.forEach((eventHandler) => {
+      eventHandler.target?.removeEventListener(
+        eventHandler.type,
+        eventHandler.handler,
+      );
+    });
   }
 
   /**
@@ -121,35 +149,43 @@ export default class CustomSelect extends HTMLElement {
     if (name === "value") this.value = newValue;
   }
 
+  /** @type {EventListener} */
   #filterInputHandler() {
     if (!this.#filter) return;
+    const filterValue = this.#filter.value;
+    if (!filterValue) {
+      this.#updateOptionsList(this.#slottedOptions);
+      return;
+    }
 
-    this.value = this.#filter.value;
+    const filteredOptions = this.#slottedOptions.filter((option) =>
+      this.#optionMatchesFilter(option, filterValue),
+    );
+    this.#updateOptionsList(filteredOptions);
   }
   #filterInputHandlerBound = this.#filterInputHandler.bind(this);
 
-  #optionsPopoverBeforeToggleHandler() {
-    const ul = this.#optionsPopover?.querySelector("ul");
-    if (!ul) return;
+  /** @type {EventListener} */
+  #optionsPopoverBeforeToggleHandler(event) {
+    if (/** @type {ToggleEvent} */ (event).newState === "closed") return;
 
-    const options = this.#slottedOptions.map((option) => {
-      const li = document.createElement("li");
-      li.textContent = option.textContent;
-      li.dataset.value = option.value;
-      return li;
-    });
-
-    ul.replaceChildren(...options);
+    this.#updateOptionsList(this.#slottedOptions);
   }
   #optionsPopoverBeforeToggleHandlerBound =
     this.#optionsPopoverBeforeToggleHandler.bind(this);
 
-  /**
-   * @param {*} event
-   * @returns {void}
-   */
+  /** @type {EventListener} */
+  #optionsPopoverToggleHandler(event) {
+    if (/** @type {ToggleEvent} */ (event).newState === "closed") return;
+
+    this.#filter?.focus();
+  }
+  #optionsPopoverToggleHandlerBound =
+    this.#optionsPopoverToggleHandler.bind(this);
+
+  /** @type {EventListener} */
   #optionsPopoverClickHandler(event) {
-    const li = event.target.closest("li");
+    const li = /** @type {HTMLLIElement} */ (event.target).closest("li");
     if (!li) return;
 
     const value = li.dataset.value;
@@ -160,7 +196,7 @@ export default class CustomSelect extends HTMLElement {
     if (this.#filter) {
       this.#filter.value = "";
     }
-    this.#optionsPopover?.toggleAttribute("open", false);
+    this.#optionsPopover?.hidePopover();
   }
   #optionsPopoverClickHandlerBound =
     this.#optionsPopoverClickHandler.bind(this);
@@ -172,6 +208,94 @@ export default class CustomSelect extends HTMLElement {
       this.#chosenLabel ?? this.placeholder;
   }
 
+  /** @type {EventListener} */
+  #keydownHandler(event) {
+    const key = /** @type {KeyboardEvent} */ (event).key;
+    if (key === "Escape") {
+      this.#optionsPopover?.hidePopover();
+      this.#selectedValueButton?.focus();
+    }
+    if (key === "ArrowDown" || key === "ArrowUp") {
+      event.preventDefault();
+      if (!this.#optionsPopover?.matches(":popover-open")) {
+        this.#optionsPopover?.showPopover();
+        return;
+      }
+      const focussedOption = /** @type {HTMLElement | null} */ (
+        this.#optionsPopover?.querySelector("li:focus")
+      );
+      const firstOption = /** @type {HTMLElement | null} */ (
+        this.#optionsPopover?.querySelector("li:first-child")
+      );
+      const lastOption = /** @type {HTMLElement | null} */ (
+        this.#optionsPopover?.querySelector("li:last-child")
+      );
+      if (key === "ArrowDown") {
+        const nextOption = /** @type {HTMLElement | null} */ (
+          focussedOption?.nextElementSibling ?? firstOption
+        );
+        nextOption?.focus();
+      } else if (key === "ArrowUp") {
+        let prevOption = /** @type {HTMLElement | null} */ (
+          focussedOption?.previousElementSibling ??
+            this.#optionsPopover?.querySelector("li:last-child")
+        );
+        if (!prevOption?.matches("li")) {
+          prevOption = lastOption;
+        }
+        prevOption?.focus();
+      }
+    }
+    if (key === "Enter" || key === " ") {
+      const focussedOption = /** @type {HTMLElement | null} */ (
+        this.#optionsPopover?.querySelector("li:focus")
+      );
+      focussedOption?.click();
+    }
+  }
+  #keydownHandlerBound = this.#keydownHandler.bind(this);
+
+  /**
+   * @param {HTMLOptionElement[]} options
+   * @returns {void}
+   */
+  #updateOptionsList(options) {
+    const ul = this.#optionsPopover?.querySelector("ul");
+    if (!ul) return;
+
+    const optionElements = options.map((option) => {
+      const li = document.createElement("li");
+      li.textContent = option.textContent;
+      li.dataset.value = option.value;
+      li.tabIndex = 0;
+      return li;
+    });
+
+    ul.replaceChildren(...optionElements);
+  }
+
+  /**
+   * @param {HTMLOptionElement} option
+   * @param {string} filter
+   * @returns {boolean}
+   */
+  #optionMatchesFilter(option, filter) {
+    const optionText = this.#removeAccents(option.textContent ?? "")
+      .toLowerCase()
+      .trim();
+    const filterText = this.#removeAccents(filter).toLowerCase().trim();
+
+    return optionText.includes(filterText);
+  }
+
+  /**
+   * @param {string} str
+   * @returns {string}
+   */
+  #removeAccents(str) {
+    return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  }
+
   /** @returns {string} */
   #getShadowRootTemplate() {
     return `
@@ -180,13 +304,26 @@ export default class CustomSelect extends HTMLElement {
           display: inline-block;
         }
 
+        .text-ellipsis {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
         #selected-value {
           anchor-name: --input-anchor;
         }
-        
+
+        #selected-value,
         input {
+          font: inherit;
           width: 100%;
           box-sizing: border-box;
+        }
+
+        input {
+          padding: 0.25rem 0.5rem;
+          border: 1px solid #444;
         }
 
         #options-popover {
@@ -195,6 +332,8 @@ export default class CustomSelect extends HTMLElement {
           position-area: block-end span-inline-end;
           position-try-fallbacks: flip-block;
           border: 1px solid #444;
+          max-block-size: 40dvb;
+          overflow-y: auto;
         }
 
         ul {
@@ -208,6 +347,7 @@ export default class CustomSelect extends HTMLElement {
           cursor: pointer;
           border: 1px solid transparent;
 
+          &:focus,
           &:hover {
             background-color: #eee;
             border-color: #ccc;
@@ -220,13 +360,14 @@ export default class CustomSelect extends HTMLElement {
       </style>
       <button
         type="button"
+        class="text-ellipsis"
         aria-haspopup="listbox"
         aria-expanded="false"
         id="selected-value"
         popovertarget="options-popover"
         popovertargetaction="toggle"
       ></button>
-      <div popover="manual" id="options-popover">
+      <div popover="manual" id="options-popover" class="text-ellipsis" role="listbox">
         <input type="search" value="" placeholder="Type to filter options..." />
         <ul>
         </ul>
