@@ -11,7 +11,7 @@ export default class CustomSelect extends HTMLElement {
   static formAssociated = true;
 
   static get observedAttributes() {
-    return ["placeholder", "value"];
+    return ["name", "placeholder", "value", "disabled", "multiple"];
   }
 
   /** @type {ElementInternals} */
@@ -21,22 +21,49 @@ export default class CustomSelect extends HTMLElement {
   #shadowRoot;
 
   /** @type {string} */
-  #_value = "";
+  #_name = "";
 
   /** @type {string} */
+  get name() {
+    return this.#_name;
+  }
+
+  set name(value) {
+    this.#_name = String(value);
+    this.setAttribute("name", this.#_name);
+  }
+
+  /** @type {Set<string>} */
+  #_value = new Set();
+
+  /** @type {Set<string>} */
   get value() {
     return this.#_value;
   }
 
+  /**
+   * @param {string|string[]} value
+   * @type {Set<string>}
+   */
   set value(value) {
-    this.#_value = String(value);
-    this.#internals.setFormValue(this.#_value);
-    this.setAttribute("value", this.#_value);
+    const arrValue = Array.isArray(value) ? value : [value];
+    arrValue.forEach((v) => {
+      this.#_value.add(String(v));
+    });
+    this.#updateFormValues();
   }
 
   /** @type {string | null} */
   get #chosenLabel() {
-    const option = this.#slottedOptions.find((o) => o.value === this.value);
+    if (this.multiple) {
+      const labels = this.#slottedOptions
+        .filter((o) => this.value.has(o.value))
+        .map((o) => o.label);
+      return labels.length > 0 ? labels.join(", ") : null;
+    }
+    const option = this.#slottedOptions.find(
+      (o) => o.value === Array.from(this.value).at(0),
+    );
     return option ? option.label : null;
   }
 
@@ -48,14 +75,43 @@ export default class CustomSelect extends HTMLElement {
     return this.#_placeholder;
   }
 
+  /** @type {string} */
   set placeholder(value) {
     this.#_placeholder = value;
-    this.#updateSelectedValueButtonText();
+    this.#updateSelectedValueWrapperText();
     this.setAttribute("placeholder", this.#_placeholder);
   }
 
-  /** @type {HTMLButtonElement | null} */
-  get #selectedValueButton() {
+  /** @type {boolean} */
+  #_disabled = false;
+
+  /** @type {boolean} */
+  get disabled() {
+    return this.#_disabled;
+  }
+
+  /** @type {boolean} */
+  set disabled(value) {
+    this.#_disabled = Boolean(value);
+    this.toggleAttribute("disabled", this.#_disabled);
+  }
+
+  /** @type {boolean} */
+  #_multiple = false;
+
+  /** @type {boolean} */
+  get multiple() {
+    return this.#_multiple;
+  }
+
+  /** @type {boolean} */
+  set multiple(value) {
+    this.#_multiple = Boolean(value);
+    this.toggleAttribute("multiple", this.#_multiple);
+  }
+
+  /** @type {HTMLElement | null} */
+  get #selectedValueWrapper() {
     return this.#shadowRoot.querySelector("#selected-value");
   }
 
@@ -106,6 +162,11 @@ export default class CustomSelect extends HTMLElement {
         handler: this.#optionsPopoverClickHandlerBound,
       },
       { target: this, type: "keydown", handler: this.#keydownHandlerBound },
+      {
+        target: this.#selectedValueWrapper,
+        type: "click",
+        handler: this.#selectedValueWrapperClickHandlerBound,
+      },
     ];
   }
 
@@ -114,11 +175,11 @@ export default class CustomSelect extends HTMLElement {
     this.#shadowRoot = this.attachShadow({ mode: "open" });
     this.#shadowRoot.innerHTML = this.#getShadowRootTemplate();
     this.#internals = this.attachInternals();
-    this.#internals.setFormValue(this.value);
+    this.#updateFormValues();
   }
 
   connectedCallback() {
-    this.#updateSelectedValueButtonText();
+    this.#updateSelectedValueWrapperText();
     this.#EVENT_HANDLERS.forEach((eventHandler) => {
       eventHandler.target?.addEventListener(
         eventHandler.type,
@@ -145,8 +206,11 @@ export default class CustomSelect extends HTMLElement {
   attributeChangedCallback(name, oldValue, newValue) {
     if (oldValue === newValue) return;
 
+    if (name === "name") this.name = newValue;
     if (name === "placeholder") this.placeholder = newValue;
     if (name === "value") this.value = newValue;
+    if (name === "disabled") this.disabled = newValue !== null;
+    if (name === "multiple") this.multiple = newValue !== null;
   }
 
   /** @type {EventListener} */
@@ -191,8 +255,9 @@ export default class CustomSelect extends HTMLElement {
     const value = li.dataset.value;
     if (value === undefined) return;
 
-    this.value = value;
-    this.#updateSelectedValueButtonText();
+    this.#updateValue(value);
+
+    this.#updateSelectedValueWrapperText();
     if (this.#filter) {
       this.#filter.value = "";
     }
@@ -201,10 +266,19 @@ export default class CustomSelect extends HTMLElement {
   #optionsPopoverClickHandlerBound =
     this.#optionsPopoverClickHandler.bind(this);
 
-  #updateSelectedValueButtonText() {
-    if (!this.#selectedValueButton) return;
+  /**
+   * @param {Event} event
+   */
+  #selectedValueWrapperClickHandler = (event) => {
+    this.#optionsPopover?.togglePopover();
+  };
+  #selectedValueWrapperClickHandlerBound =
+    this.#selectedValueWrapperClickHandler.bind(this);
 
-    this.#selectedValueButton.textContent =
+  #updateSelectedValueWrapperText() {
+    if (!this.#selectedValueWrapper) return;
+
+    this.#selectedValueWrapper.textContent =
       this.#chosenLabel ?? this.placeholder;
   }
 
@@ -213,7 +287,7 @@ export default class CustomSelect extends HTMLElement {
     const key = /** @type {KeyboardEvent} */ (event).key;
     if (key === "Escape") {
       this.#optionsPopover?.hidePopover();
-      this.#selectedValueButton?.focus();
+      this.#selectedValueWrapper?.focus();
     }
     if (key === "ArrowDown" || key === "ArrowUp") {
       event.preventDefault();
@@ -288,6 +362,41 @@ export default class CustomSelect extends HTMLElement {
     return optionText.includes(filterText);
   }
 
+  #updateFormValues() {
+    if (this.value.size === 0) {
+      this.#internals.setFormValue("");
+      this.setAttribute("value", "");
+      return;
+    }
+
+    if (!this.multiple) {
+      const value = Array.from(this.value).at(0) ?? "";
+      this.#internals.setFormValue(value);
+      this.setAttribute("value", value);
+      return;
+    }
+
+    const data = new FormData();
+    if (this.name) {
+      for (const value of this.value) {
+        data.append(this.name, value);
+      }
+    }
+    this.#internals.setFormValue(data);
+    this.setAttribute("value", JSON.stringify(Array.from(this.value)));
+  }
+
+  /**
+   * @param {string} value
+   */
+  #updateValue(value) {
+    if (this.value.has(value)) {
+      this.value.delete(value);
+    } else {
+      this.value.add(value);
+    }
+  }
+
   /**
    * @param {string} str
    * @returns {string}
@@ -358,15 +467,13 @@ export default class CustomSelect extends HTMLElement {
           display: none;
         }
       </style>
-      <button
-        type="button"
+      <div
+        tabindex="0"
         class="text-ellipsis"
         aria-haspopup="listbox"
         aria-expanded="false"
         id="selected-value"
-        popovertarget="options-popover"
-        popovertargetaction="toggle"
-      ></button>
+      ></div>
       <div popover="manual" id="options-popover" class="text-ellipsis" role="listbox">
         <input type="search" value="" placeholder="Type to filter options..." />
         <ul>
