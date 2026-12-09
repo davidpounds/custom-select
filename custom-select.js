@@ -47,24 +47,39 @@ export default class CustomSelect extends HTMLElement {
    */
   set value(value) {
     const arrValue = Array.isArray(value) ? value : [value];
+    if (!this.multiple) this.#_value = new Set();
     arrValue.forEach((v) => {
       this.#_value.add(String(v));
     });
     this.#updateFormValues();
   }
 
-  /** @type {string | null} */
-  get #chosenLabel() {
-    if (this.multiple) {
-      const labels = this.#slottedOptions
-        .filter((o) => this.value.has(o.value))
-        .map((o) => o.label);
-      return labels.length > 0 ? labels.join(", ") : null;
-    }
-    const option = this.#slottedOptions.find(
-      (o) => o.value === Array.from(this.value).at(0),
+  /** @type {HTMLElement[]} */
+  get #chosenLabels() {
+    const chosenOptions = this.#slottedOptions.filter((o) =>
+      this.value.has(o.value),
     );
-    return option ? option.label : null;
+
+    if (chosenOptions.length === 0) {
+      const placeholder = document.createElement("span");
+      placeholder.innerText = this.placeholder;
+      return [placeholder];
+    }
+
+    return chosenOptions.map((o) => {
+      const label = document.createElement("span");
+      label.innerText = o.label;
+      label.classList.add("chosen-value");
+      if (this.multiple) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.id = o.value;
+        button.classList.add("remove-button");
+        button.innerHTML = "&times;";
+        label.append(button);
+      }
+      return label;
+    });
   }
 
   /** @type {string} */
@@ -204,7 +219,13 @@ export default class CustomSelect extends HTMLElement {
    * @param {string} newValue The new attribute value
    */
   attributeChangedCallback(name, oldValue, newValue) {
-    if (oldValue === newValue) return;
+    if (
+      (name !== "value" && oldValue === newValue) ||
+      (name === "value" &&
+        JSON.stringify([...oldValue]) !== JSON.stringify([...newValue]))
+    ) {
+      return;
+    }
 
     if (name === "name") this.name = newValue;
     if (name === "placeholder") this.placeholder = newValue;
@@ -270,7 +291,17 @@ export default class CustomSelect extends HTMLElement {
    * @param {Event} event
    */
   #selectedValueWrapperClickHandler = (event) => {
-    this.#optionsPopover?.togglePopover();
+    event.preventDefault();
+    const target = /** @type {HTMLElement} */ (event.target);
+    if (target.matches(".remove-button")) {
+      const value = target.dataset.id;
+      if (value === undefined) return;
+
+      this.#updateValue(value);
+      this.#updateSelectedValueWrapperText();
+    } else {
+      this.#optionsPopover?.togglePopover();
+    }
   };
   #selectedValueWrapperClickHandlerBound =
     this.#selectedValueWrapperClickHandler.bind(this);
@@ -278,8 +309,7 @@ export default class CustomSelect extends HTMLElement {
   #updateSelectedValueWrapperText() {
     if (!this.#selectedValueWrapper) return;
 
-    this.#selectedValueWrapper.textContent =
-      this.#chosenLabel ?? this.placeholder;
+    this.#selectedValueWrapper.replaceChildren(...this.#chosenLabels);
   }
 
   /** @type {EventListener} */
@@ -393,7 +423,7 @@ export default class CustomSelect extends HTMLElement {
     if (this.value.has(value)) {
       this.value.delete(value);
     } else {
-      this.value.add(value);
+      this.value = value;
     }
   }
 
@@ -435,6 +465,17 @@ export default class CustomSelect extends HTMLElement {
           border: 1px solid #444;
         }
 
+        [multiple] .chosen-value {
+          border-radius: 50dvi;
+          background: #ccc;
+          padding: 0.25rem 0.5rem;
+        }
+
+        .chosen-value button {
+          border: none;
+          background: transparent;
+        }
+
         #options-popover {
           position: absolute;
           position-anchor: --input-anchor;
@@ -443,6 +484,11 @@ export default class CustomSelect extends HTMLElement {
           border: 1px solid #444;
           max-block-size: 40dvb;
           overflow-y: auto;
+        }
+
+        input[type="search"] {
+          position: sticky;
+          inset-block-start: 0;
         }
 
         ul {
