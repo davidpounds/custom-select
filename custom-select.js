@@ -11,7 +11,8 @@ export default class CustomSelect extends HTMLElement {
   static formAssociated = true;
 
   static get observedAttributes() {
-    return ["name", "placeholder", "value", "disabled", "multiple"];
+    // Value can't be set using attributes on the `<custom-select>` tag. Set the `checked` attribute of the child `<option>` tags instead
+    return ["name", "placeholder", "disabled", "multiple"];
   }
 
   /** @type {ElementInternals} */
@@ -34,30 +35,26 @@ export default class CustomSelect extends HTMLElement {
   }
 
   /** @type {Set<string>} */
-  #_value = new Set();
-
-  /** @type {Set<string>} */
-  get value() {
-    return this.#_value;
-  }
+  #value = new Set();
 
   /**
    * @param {string|string[]} value
    * @type {Set<string>}
    */
-  set value(value) {
-    const arrValue = Array.isArray(value) ? value : [value];
-    if (!this.multiple) this.#_value = new Set();
-    arrValue.forEach((v) => {
-      this.#_value.add(String(v));
-    });
-    this.#updateFormValues();
-  }
+  // set value(value) {
+  //   console.log(value);
+  //   const arrValue = Array.isArray(value) ? value : [value];
+  //   if (!this.multiple) this.#_value = new Set();
+  //   arrValue.forEach((v) => {
+  //     this.#_value.add(String(v));
+  //   });
+  //   this.#updateFormValues();
+  // }
 
   /** @type {HTMLElement[]} */
   get #chosenLabels() {
     const chosenOptions = this.#slottedOptions.filter((o) =>
-      this.value.has(o.value),
+      this.#value.has(o.value),
     );
 
     if (chosenOptions.length === 0) {
@@ -219,17 +216,10 @@ export default class CustomSelect extends HTMLElement {
    * @param {string} newValue The new attribute value
    */
   attributeChangedCallback(name, oldValue, newValue) {
-    if (
-      (name !== "value" && oldValue === newValue) ||
-      (name === "value" &&
-        JSON.stringify([...oldValue]) !== JSON.stringify([...newValue]))
-    ) {
-      return;
-    }
+    if (oldValue === newValue) return;
 
     if (name === "name") this.name = newValue;
     if (name === "placeholder") this.placeholder = newValue;
-    if (name === "value") this.value = newValue;
     if (name === "disabled") this.disabled = newValue !== null;
     if (name === "multiple") this.multiple = newValue !== null;
   }
@@ -277,6 +267,7 @@ export default class CustomSelect extends HTMLElement {
     if (value === undefined) return;
 
     this.#updateValue(value);
+    this.#updateFormValues();
 
     this.#updateSelectedValueWrapperText();
     if (this.#filter) {
@@ -298,6 +289,7 @@ export default class CustomSelect extends HTMLElement {
       if (value === undefined) return;
 
       this.#updateValue(value);
+      this.#updateFormValues();
       this.#updateSelectedValueWrapperText();
     } else {
       this.#optionsPopover?.togglePopover();
@@ -393,37 +385,30 @@ export default class CustomSelect extends HTMLElement {
   }
 
   #updateFormValues() {
-    if (this.value.size === 0) {
-      this.#internals.setFormValue("");
-      this.setAttribute("value", "");
-      return;
+    /** @type {string | FormData} */
+    let formValue = "";
+    if (this.#value.size > 0 && !this.multiple) {
+      formValue = Array.from(this.#value).at(0) ?? "";
     }
-
-    if (!this.multiple) {
-      const value = Array.from(this.value).at(0) ?? "";
-      this.#internals.setFormValue(value);
-      this.setAttribute("value", value);
-      return;
-    }
-
-    const data = new FormData();
-    if (this.name) {
-      for (const value of this.value) {
-        data.append(this.name, value);
+    if (this.multiple) {
+      formValue = new FormData();
+      if (this.name) {
+        for (const value of this.#value) {
+          formValue.append(this.name, value);
+        }
       }
     }
-    this.#internals.setFormValue(data);
-    this.setAttribute("value", JSON.stringify(Array.from(this.value)));
+    this.#internals.setFormValue(formValue);
   }
 
   /**
    * @param {string} value
    */
   #updateValue(value) {
-    if (this.value.has(value)) {
-      this.value.delete(value);
+    if (this.#value.has(value)) {
+      this.#value.delete(value);
     } else {
-      this.value = value;
+      this.#value.add(value);
     }
   }
 
