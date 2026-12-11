@@ -1,20 +1,25 @@
 // @ts-check
 
+// #region Types
 /**
  * @typedef {object} EventHandler
  * @property {EventTarget | null} target
  * @property {string} type
  * @property {EventListener} handler
  */
+// #endregion Types
 
 export default class CustomSelect extends HTMLElement {
+  // #region Static properties
   static formAssociated = true;
 
   static get observedAttributes() {
     // Value can't be set using attributes on the `<custom-select>` tag. Set the `checked` attribute of the child `<option>` tags instead
     return ["name", "placeholder", "disabled", "multiple"];
   }
+  // #endregion Static properties
 
+  // #region Private properties
   /** @type {ElementInternals} */
   #internals;
 
@@ -24,32 +29,8 @@ export default class CustomSelect extends HTMLElement {
   /** @type {string} */
   #_name = "";
 
-  /** @type {string} */
-  get name() {
-    return this.#_name;
-  }
-
-  set name(value) {
-    this.#_name = String(value);
-    this.setAttribute("name", this.#_name);
-  }
-
   /** @type {Set<string>} */
   #value = new Set();
-
-  /**
-   * @param {string|string[]} value
-   * @type {Set<string>}
-   */
-  // set value(value) {
-  //   console.log(value);
-  //   const arrValue = Array.isArray(value) ? value : [value];
-  //   if (!this.multiple) this.#_value = new Set();
-  //   arrValue.forEach((v) => {
-  //     this.#_value.add(String(v));
-  //   });
-  //   this.#updateFormValues();
-  // }
 
   /** @type {HTMLElement[]} */
   get #chosenLabels() {
@@ -82,45 +63,11 @@ export default class CustomSelect extends HTMLElement {
   /** @type {string} */
   #_placeholder = "";
 
-  /** @type {string} */
-  get placeholder() {
-    return this.#_placeholder;
-  }
-
-  /** @type {string} */
-  set placeholder(value) {
-    this.#_placeholder = value;
-    this.#updateSelectedValueWrapperText();
-    this.setAttribute("placeholder", this.#_placeholder);
-  }
-
   /** @type {boolean} */
   #_disabled = false;
 
   /** @type {boolean} */
-  get disabled() {
-    return this.#_disabled;
-  }
-
-  /** @type {boolean} */
-  set disabled(value) {
-    this.#_disabled = Boolean(value);
-    this.toggleAttribute("disabled", this.#_disabled);
-  }
-
-  /** @type {boolean} */
   #_multiple = false;
-
-  /** @type {boolean} */
-  get multiple() {
-    return this.#_multiple;
-  }
-
-  /** @type {boolean} */
-  set multiple(value) {
-    this.#_multiple = Boolean(value);
-    this.toggleAttribute("multiple", this.#_multiple);
-  }
 
   /** @type {HTMLElement | null} */
   get #selectedValueWrapper() {
@@ -181,7 +128,55 @@ export default class CustomSelect extends HTMLElement {
       },
     ];
   }
+  // #endregion Private properties
 
+  // #region Public properties
+  /** @type {string} */
+  get name() {
+    return this.#_name;
+  }
+
+  set name(value) {
+    this.#_name = String(value);
+    this.setAttribute("name", this.#_name);
+  }
+
+  /** @type {string} */
+  get placeholder() {
+    return this.#_placeholder;
+  }
+
+  /** @type {string} */
+  set placeholder(value) {
+    this.#_placeholder = value;
+    this.#updateSelectedValueWrapperText();
+    this.setAttribute("placeholder", this.#_placeholder);
+  }
+
+  /** @type {boolean} */
+  get disabled() {
+    return this.#_disabled;
+  }
+
+  /** @type {boolean} */
+  set disabled(value) {
+    this.#_disabled = Boolean(value);
+    this.toggleAttribute("disabled", this.#_disabled);
+  }
+
+  /** @type {boolean} */
+  get multiple() {
+    return this.#_multiple;
+  }
+
+  /** @type {boolean} */
+  set multiple(value) {
+    this.#_multiple = Boolean(value);
+    this.toggleAttribute("multiple", this.#_multiple);
+  }
+  // #endregion Public properties
+
+  // #region Lifecycle methods
   constructor() {
     super();
     this.#shadowRoot = this.attachShadow({ mode: "open" });
@@ -223,7 +218,9 @@ export default class CustomSelect extends HTMLElement {
     if (name === "disabled") this.disabled = newValue !== null;
     if (name === "multiple") this.multiple = newValue !== null;
   }
+  // #endregion Lifecycle methods
 
+  // #region Event handler methods
   /** @type {EventListener} */
   #filterInputHandler() {
     if (!this.#filter) return;
@@ -267,7 +264,6 @@ export default class CustomSelect extends HTMLElement {
     if (value === undefined) return;
 
     this.#updateValue(value);
-    this.#updateFormValues();
 
     this.#updateSelectedValueWrapperText();
     if (this.#filter) {
@@ -289,7 +285,6 @@ export default class CustomSelect extends HTMLElement {
       if (value === undefined) return;
 
       this.#updateValue(value);
-      this.#updateFormValues();
       this.#updateSelectedValueWrapperText();
     } else {
       this.#optionsPopover?.togglePopover();
@@ -297,12 +292,6 @@ export default class CustomSelect extends HTMLElement {
   };
   #selectedValueWrapperClickHandlerBound =
     this.#selectedValueWrapperClickHandler.bind(this);
-
-  #updateSelectedValueWrapperText() {
-    if (!this.#selectedValueWrapper) return;
-
-    this.#selectedValueWrapper.replaceChildren(...this.#chosenLabels);
-  }
 
   /** @type {EventListener} */
   #keydownHandler(event) {
@@ -350,6 +339,14 @@ export default class CustomSelect extends HTMLElement {
     }
   }
   #keydownHandlerBound = this.#keydownHandler.bind(this);
+  // #endregion Event handler methods
+
+  // #region Private methods
+  #updateSelectedValueWrapperText() {
+    if (!this.#selectedValueWrapper) return;
+
+    this.#selectedValueWrapper.replaceChildren(...this.#chosenLabels);
+  }
 
   /**
    * @param {HTMLOptionElement[]} options
@@ -388,7 +385,8 @@ export default class CustomSelect extends HTMLElement {
     /** @type {string | FormData} */
     let formValue = "";
     if (this.#value.size > 0 && !this.multiple) {
-      formValue = Array.from(this.#value).at(0) ?? "";
+      const setIterator = this.#value.values();
+      formValue = setIterator.next().value ?? "";
     }
     if (this.multiple) {
       formValue = new FormData();
@@ -410,6 +408,7 @@ export default class CustomSelect extends HTMLElement {
     } else {
       this.#value.add(value);
     }
+    this.#updateFormValues();
   }
 
   /**
@@ -513,4 +512,5 @@ export default class CustomSelect extends HTMLElement {
       <slot></slot>
     `;
   }
+  // #region Private methods
 }
