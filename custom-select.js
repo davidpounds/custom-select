@@ -38,24 +38,9 @@ export default class CustomSelect extends HTMLElement {
       this.#value.has(o.value),
     );
 
-    if (chosenOptions.length === 0) {
-      const placeholder = document.createElement("span");
-      placeholder.innerText = this.placeholder;
-      return [placeholder];
-    }
+    if (chosenOptions.length === 0) return [this.#makePlaceholder()];
 
-    return chosenOptions.map((o) => {
-      const label = document.createElement("span");
-      label.innerText = o.label;
-      label.classList.add("chosen-value");
-      if (this.multiple) {
-        label.insertAdjacentHTML(
-          "beforeend",
-          `<button type="button" data-id="${o.value}" class="remove-button">&times;</button>`,
-        );
-      }
-      return label;
-    });
+    return chosenOptions.map((o) => this.#makeLabel(o));
   }
 
   /** @type {string} */
@@ -402,18 +387,11 @@ export default class CustomSelect extends HTMLElement {
   }
 
   #updateFormValues() {
-    /** @type {string | FormData} */
-    let formValue = "";
-    if (this.#value.size > 0 && !this.multiple) {
-      const setIterator = this.#value.values();
-      formValue = setIterator.next().value ?? "";
-    }
-    if (this.multiple) {
-      formValue = new FormData();
-      if (this.name) {
-        for (const value of this.#value) {
-          formValue.append(this.name, value);
-        }
+    /** @type {FormData} */
+    const formValue = new FormData();
+    if (this.name) {
+      for (const value of this.#value) {
+        formValue.append(this.name, value);
       }
     }
     this.#internals.setFormValue(formValue);
@@ -438,6 +416,30 @@ export default class CustomSelect extends HTMLElement {
    */
   #removeAccents(str) {
     return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  }
+
+  /** @returns {HTMLElement} */
+  #makePlaceholder() {
+    const placeholder = document.createElement("span");
+    placeholder.innerText = this.placeholder;
+    return placeholder;
+  }
+
+  /**
+   * @param {{label: string, value: string}} option
+   * @returns {HTMLElement}
+   */
+  #makeLabel(option) {
+    const label = document.createElement("span");
+    label.innerText = option.label;
+    label.classList.add("chosen-value");
+    if (this.multiple) {
+      label.insertAdjacentHTML(
+        "beforeend",
+        `<button type="button" data-id="${option.value}" class="remove-button">&times;</button>`,
+      );
+    }
+    return label;
   }
 
   /** @returns {string} */
