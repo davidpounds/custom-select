@@ -49,12 +49,10 @@ export default class CustomSelect extends HTMLElement {
       label.innerText = o.label;
       label.classList.add("chosen-value");
       if (this.multiple) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.dataset.id = o.value;
-        button.classList.add("remove-button");
-        button.innerHTML = "&times;";
-        label.append(button);
+        label.insertAdjacentHTML(
+          "beforeend",
+          `<button type="button" data-id="${o.value}" class="remove-button">&times;</button>`,
+        );
       }
       return label;
     });
@@ -128,6 +126,8 @@ export default class CustomSelect extends HTMLElement {
       },
     ];
   }
+
+  #documentFocusHandlersAttached = false;
   // #endregion Private properties
 
   // #region Public properties
@@ -248,12 +248,32 @@ export default class CustomSelect extends HTMLElement {
 
   /** @type {EventListener} */
   #optionsPopoverToggleHandler(event) {
-    if (/** @type {ToggleEvent} */ (event).newState === "closed") return;
+    const newState = /** @type {ToggleEvent} */ (event).newState;
+    if (newState === "closed") {
+      document.removeEventListener("click", this.#focusOutsideHandlerBound);
+      document.removeEventListener("keydown", this.#focusOutsideHandlerBound);
+      this.#documentFocusHandlersAttached = false;
+      return;
+    }
 
+    if (!this.#documentFocusHandlersAttached) {
+      document.addEventListener("click", this.#focusOutsideHandlerBound);
+      document.addEventListener("keydown", this.#focusOutsideHandlerBound);
+      this.#documentFocusHandlersAttached = true;
+    }
     this.#filter?.focus();
   }
   #optionsPopoverToggleHandlerBound =
     this.#optionsPopoverToggleHandler.bind(this);
+
+  /** @type {EventListener} */
+  #focusOutsideHandler(event) {
+    const target = /** @type {Node} */ (event.target);
+    if (target !== this) {
+      this.#optionsPopover?.hidePopover();
+    }
+  }
+  #focusOutsideHandlerBound = this.#focusOutsideHandler.bind(this);
 
   /** @type {EventListener} */
   #optionsPopoverClickHandler(event) {
@@ -406,6 +426,7 @@ export default class CustomSelect extends HTMLElement {
     if (this.#value.has(value)) {
       this.#value.delete(value);
     } else {
+      if (!this.multiple) this.#value.clear();
       this.#value.add(value);
     }
     this.#updateFormValues();
