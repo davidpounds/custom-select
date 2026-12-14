@@ -168,11 +168,12 @@ export default class CustomSelect extends HTMLElement {
     this.#shadowRoot = this.attachShadow({ mode: "open" });
     this.#shadowRoot.innerHTML = this.#getShadowRootTemplate();
     this.#internals = this.attachInternals();
-    this.#updateFormValues();
   }
 
   connectedCallback() {
+    this.#setInitialValue();
     this.#updateSelectedValueWrapperText();
+    this.#updateFormValues();
     this.#EVENT_HANDLERS.forEach((eventHandler) => {
       eventHandler.target?.addEventListener(
         eventHandler.type,
@@ -333,6 +334,18 @@ export default class CustomSelect extends HTMLElement {
   // #endregion Event handler methods
 
   // #region Private methods
+  #setInitialValue() {
+    const checkedOptions = this.#slottedOptions.filter(
+      (option) => option.selected,
+    );
+    const checkedValues = checkedOptions.map((option) => option.value);
+    if (checkedValues.length === 0) return;
+
+    this.#value = new Set(
+      this.multiple ? checkedValues : [checkedValues.at(0) ?? ""],
+    );
+  }
+
   /**
    * @param {"ArrowUp"|"ArrowDown"} key
    * @param {HTMLElement|null} focussedOption
