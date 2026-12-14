@@ -15,7 +15,8 @@ export default class CustomSelect extends HTMLElement {
 
   static get observedAttributes() {
     // Value can't be set using attributes on the `<custom-select>` tag. Set the `checked` attribute of the child `<option>` tags instead
-    return ["name", "placeholder", "disabled", "multiple"];
+    // Multiple can't be changed via JS, but its value is read from the HTML attribute
+    return ["name", "placeholder", "disabled"];
   }
   // #endregion Static properties
 
@@ -25,6 +26,9 @@ export default class CustomSelect extends HTMLElement {
 
   /** @type {ShadowRoot} */
   #shadowRoot;
+
+  /** @type {MutationObserver|null} */
+  #observer = null;
 
   /** @type {string} */
   #_name = "";
@@ -48,9 +52,6 @@ export default class CustomSelect extends HTMLElement {
 
   /** @type {boolean} */
   #_disabled = false;
-
-  /** @type {boolean} */
-  #_multiple = false;
 
   /** @type {HTMLElement | null} */
   get #selectedValueWrapper() {
@@ -150,14 +151,12 @@ export default class CustomSelect extends HTMLElement {
   }
 
   /** @type {boolean} */
-  get multiple() {
-    return this.#_multiple;
-  }
-
-  /** @type {boolean} */
-  set multiple(value) {
-    this.#_multiple = Boolean(value);
-    this.toggleAttribute("multiple", this.#_multiple);
+  get #multiple() {
+    return (
+      this.hasAttribute("multiple") &&
+      (this.getAttribute("multiple") === "true" ||
+        this.getAttribute("multiple") === "")
+    );
   }
   // #endregion Public properties
 
@@ -168,12 +167,21 @@ export default class CustomSelect extends HTMLElement {
     this.#shadowRoot = this.attachShadow({ mode: "open" });
     this.#shadowRoot.innerHTML = this.#getShadowRootTemplate();
     this.#internals = this.attachInternals();
+    this.#observer = new MutationObserver((records) => {
+      console.log(records);
+    });
   }
 
   connectedCallback() {
     this.#setInitialValue();
     this.#updateSelectedValueWrapperText();
     this.#updateFormValues();
+    this.#observer?.observe(this, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["hidden", "selected"],
+    });
     this.#EVENT_HANDLERS.forEach((eventHandler) => {
       eventHandler.target?.addEventListener(
         eventHandler.type,
@@ -183,6 +191,7 @@ export default class CustomSelect extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.#observer?.disconnect();
     this.#EVENT_HANDLERS.forEach((eventHandler) => {
       eventHandler.target?.removeEventListener(
         eventHandler.type,
@@ -203,7 +212,6 @@ export default class CustomSelect extends HTMLElement {
     if (name === "name") this.name = newValue;
     if (name === "placeholder") this.placeholder = newValue;
     if (name === "disabled") this.disabled = newValue !== null;
-    if (name === "multiple") this.multiple = newValue !== null;
   }
   // #endregion Lifecycle methods
 
@@ -211,6 +219,7 @@ export default class CustomSelect extends HTMLElement {
   /** @type {EventListener} */
   #filterInputHandler() {
     if (!this.#filter) return;
+
     const filterValue = this.#filter.value;
     if (!filterValue) {
       this.#updateOptionsList(this.#slottedOptions);
@@ -270,6 +279,12 @@ export default class CustomSelect extends HTMLElement {
     const value = li.dataset.value;
     if (value === undefined) return;
 
+    if (this.#multiple) {
+      this.#slottedOptions
+        .find((option) => option.value === value)
+        ?.setAttribute("hidden", "");
+      li.setAttribute("hidden", "");
+    }
     this.#updateValue(value);
 
     this.#updateSelectedValueWrapperText();
@@ -286,13 +301,19 @@ export default class CustomSelect extends HTMLElement {
    */
   #customSelectClickHandler = (event) => {
     event.preventDefault();
-    const target = /** @type {HTMLElement} */ (event.target);
+    const target = /** @type {HTMLElement} */ (event.composedPath().at(0));
     if (target.matches(".remove-button")) {
       const value = target.dataset.id;
       if (value === undefined) return;
 
       this.#updateValue(value);
       this.#updateSelectedValueWrapperText();
+      this.#slottedOptions
+        .find((option) => option.value === value)
+        ?.removeAttribute("hidden");
+      this.#optionsPopover
+        ?.querySelector(`li[data-value="${value}"]`)
+        ?.removeAttribute("hidden");
     } else {
       this.#optionsPopover?.togglePopover();
     }
@@ -342,8 +363,11 @@ export default class CustomSelect extends HTMLElement {
     if (checkedValues.length === 0) return;
 
     this.#value = new Set(
-      this.multiple ? checkedValues : [checkedValues.at(0) ?? ""],
+      this.#multiple ? checkedValues : [checkedValues.at(0) ?? ""],
     );
+    if (this.#multiple) {
+      checkedOptions.forEach((option) => option.setAttribute("hidden", ""));
+    }
   }
 
   /**
@@ -393,6 +417,9 @@ export default class CustomSelect extends HTMLElement {
       li.textContent = option.textContent;
       li.dataset.value = option.value;
       li.tabIndex = 0;
+      if (this.#multiple) {
+        li.toggleAttribute("hidden", option.hasAttribute("hidden"));
+      }
       return li;
     });
 
@@ -428,12 +455,10 @@ export default class CustomSelect extends HTMLElement {
    * @param {string} value
    */
   #updateValue(value) {
-    if (this.#value.has(value)) {
-      this.#value.delete(value);
-    } else {
-      if (!this.multiple) this.#value.clear();
-      this.#value.add(value);
-    }
+    if (this.#value.has(value)) return;
+
+    if (!this.#multiple) this.#value.clear();
+    this.#value.add(value);
     this.#updateFormValues();
   }
 
@@ -460,7 +485,7 @@ export default class CustomSelect extends HTMLElement {
     const label = document.createElement("span");
     label.innerText = option.label;
     label.classList.add("chosen-value");
-    if (this.multiple) {
+    if (this.#multiple) {
       label.insertAdjacentHTML(
         "beforeend",
         `<button type="button" data-id="${option.value}" class="remove-button">&times;</button>`,
