@@ -105,9 +105,9 @@ export default class CustomSelect extends HTMLElement {
       },
       { target: this, type: "keydown", handler: this.#keydownHandlerBound },
       {
-        target: this.#selectedValueWrapper,
+        target: this,
         type: "click",
-        handler: this.#selectedValueWrapperClickHandlerBound,
+        handler: this.#customSelectClickHandlerBound,
       },
     ];
   }
@@ -164,6 +164,7 @@ export default class CustomSelect extends HTMLElement {
   // #region Lifecycle methods
   constructor() {
     super();
+    if (!this.hasAttribute("tabindex")) this.tabIndex = 0;
     this.#shadowRoot = this.attachShadow({ mode: "open" });
     this.#shadowRoot.innerHTML = this.#getShadowRootTemplate();
     this.#internals = this.attachInternals();
@@ -282,7 +283,7 @@ export default class CustomSelect extends HTMLElement {
   /**
    * @param {Event} event
    */
-  #selectedValueWrapperClickHandler = (event) => {
+  #customSelectClickHandler = (event) => {
     event.preventDefault();
     const target = /** @type {HTMLElement} */ (event.target);
     if (target.matches(".remove-button")) {
@@ -295,58 +296,71 @@ export default class CustomSelect extends HTMLElement {
       this.#optionsPopover?.togglePopover();
     }
   };
-  #selectedValueWrapperClickHandlerBound =
-    this.#selectedValueWrapperClickHandler.bind(this);
+  #customSelectClickHandlerBound = this.#customSelectClickHandler.bind(this);
 
   /** @type {EventListener} */
   #keydownHandler(event) {
+    event.preventDefault();
     const key = /** @type {KeyboardEvent} */ (event).key;
-    if (key === "Escape") {
-      this.#optionsPopover?.hidePopover();
-      this.#selectedValueWrapper?.focus();
-    }
-    if (key === "ArrowDown" || key === "ArrowUp") {
-      event.preventDefault();
-      if (!this.#optionsPopover?.matches(":popover-open")) {
-        this.#optionsPopover?.showPopover();
-        return;
-      }
-      const focussedOption = /** @type {HTMLElement | null} */ (
-        this.#optionsPopover?.querySelector("li:focus")
-      );
-      const firstOption = /** @type {HTMLElement | null} */ (
-        this.#optionsPopover?.querySelector("li:first-child")
-      );
-      const lastOption = /** @type {HTMLElement | null} */ (
-        this.#optionsPopover?.querySelector("li:last-child")
-      );
-      if (key === "ArrowDown") {
-        const nextOption = /** @type {HTMLElement | null} */ (
-          focussedOption?.nextElementSibling ?? firstOption
-        );
-        nextOption?.focus();
-      } else if (key === "ArrowUp") {
-        let prevOption = /** @type {HTMLElement | null} */ (
-          focussedOption?.previousElementSibling ??
-            this.#optionsPopover?.querySelector("li:last-child")
-        );
-        if (!prevOption?.matches("li")) {
-          prevOption = lastOption;
+    const focussedOption = /** @type {HTMLElement | null} */ (
+      this.#optionsPopover?.querySelector("li:focus")
+    );
+    const popoverOpen = this.#optionsPopover?.matches(":popover-open") ?? false;
+    switch (key) {
+      case "Escape":
+        this.#optionsPopover?.hidePopover();
+        this.#selectedValueWrapper?.focus();
+        break;
+      case "ArrowDown":
+      case "ArrowUp":
+        if (!popoverOpen) {
+          this.#optionsPopover?.showPopover();
+          return;
         }
-        prevOption?.focus();
-      }
-    }
-    if (key === "Enter" || key === " ") {
-      const focussedOption = /** @type {HTMLElement | null} */ (
-        this.#optionsPopover?.querySelector("li:focus")
-      );
-      focussedOption?.click();
+        this.#handleTabOrder(key, focussedOption);
+        break;
+      case "Enter":
+      case " ":
+        if (!popoverOpen) {
+          this.#optionsPopover?.showPopover();
+        } else {
+          focussedOption?.click();
+        }
+        break;
     }
   }
   #keydownHandlerBound = this.#keydownHandler.bind(this);
   // #endregion Event handler methods
 
   // #region Private methods
+  /**
+   * @param {"ArrowUp"|"ArrowDown"} key
+   * @param {HTMLElement|null} focussedOption
+   */
+  #handleTabOrder(key, focussedOption) {
+    const firstOption = /** @type {HTMLElement | null} */ (
+      this.#optionsPopover?.querySelector("li:first-child")
+    );
+    const lastOption = /** @type {HTMLElement | null} */ (
+      this.#optionsPopover?.querySelector("li:last-child")
+    );
+    if (key === "ArrowDown") {
+      const nextOption = /** @type {HTMLElement | null} */ (
+        focussedOption?.nextElementSibling ?? firstOption
+      );
+      nextOption?.focus();
+    } else if (key === "ArrowUp") {
+      let prevOption = /** @type {HTMLElement | null} */ (
+        focussedOption?.previousElementSibling ??
+          this.#optionsPopover?.querySelector("li:last-child")
+      );
+      if (!prevOption?.matches("li")) {
+        prevOption = lastOption;
+      }
+      prevOption?.focus();
+    }
+  }
+
   #updateSelectedValueWrapperText() {
     if (!this.#selectedValueWrapper) return;
 
@@ -448,16 +462,25 @@ export default class CustomSelect extends HTMLElement {
       <style>
         :host {
           display: inline-block;
+          border: 1px solid #444;
+          padding-block: 0.25rem;
+          padding-inline: 0.5rem 1.5rem;
+          background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%3E%0A%3Cpath%20d%3D%22M9.5%2010.5L12.1997%2013.1997V13.1997C12.3656%2013.3656%2012.6344%2013.3656%2012.8003%2013.1997V13.1997L15.5%2010.5%22%20stroke%3D%22%23444%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%0A%3C%2Fsvg%3E");
+          background-repeat: no-repeat;
+          background-size: 1.6rem 1.6rem;
+          background-position: right center;
+          anchor-name: --input-anchor;
+        }
+
+        :host(:focus-visible) {
+          outline: 2px solid currentColor;
+          outline-offset: 2px;
         }
 
         .text-ellipsis {
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
-        }
-
-        #selected-value {
-          anchor-name: --input-anchor;
         }
 
         #selected-value,
@@ -521,7 +544,6 @@ export default class CustomSelect extends HTMLElement {
         }
       </style>
       <div
-        tabindex="0"
         class="text-ellipsis"
         aria-haspopup="listbox"
         aria-expanded="false"
