@@ -225,13 +225,13 @@ export default class FilterableSelectBase extends HTMLElement {
     if (value === undefined) return;
 
     if (this._multiple) {
-      FilterableSelectBase.#hideOption(selectedOption, true);
+      FilterableSelectBase._hideOption(selectedOption, true);
     }
     this.#addValue(value);
 
     this.#slottedOptions.forEach((option) => {
       const isSelected = this._value.has(option.value);
-      FilterableSelectBase.#selectOption(option, isSelected);
+      FilterableSelectBase._selectOption(option, isSelected);
     });
 
     this.#updateSelectedValueWrapperText();
@@ -267,7 +267,8 @@ export default class FilterableSelectBase extends HTMLElement {
       (option) => option.value === value,
     );
     if (matchingOption) {
-      FilterableSelectBase.#hideOption(matchingOption, false);
+      FilterableSelectBase._hideOption(matchingOption, false);
+      FilterableSelectBase._selectOption(matchingOption, false);
     }
   };
   #filterableSelectClickHandlerBound =
@@ -317,7 +318,7 @@ export default class FilterableSelectBase extends HTMLElement {
    * @param {boolean} hidden
    * @returns {void}
    */
-  static #hideOption(option, hidden) {
+  static _hideOption(option, hidden) {
     option.hidden = hidden;
     option.toggleAttribute("hidden", hidden);
   }
@@ -328,7 +329,7 @@ export default class FilterableSelectBase extends HTMLElement {
    * @param {boolean} selected
    * @returns {void}
    */
-  static #selectOption(option, selected) {
+  static _selectOption(option, selected) {
     option.selected = selected;
     option.toggleAttribute("selected", selected);
   }
@@ -418,7 +419,7 @@ export default class FilterableSelectBase extends HTMLElement {
       )
         .toLowerCase()
         .trim();
-      FilterableSelectBase.#hideOption(
+      FilterableSelectBase._hideOption(
         option,
         !optionText.includes(filterText),
       );
@@ -430,7 +431,8 @@ export default class FilterableSelectBase extends HTMLElement {
    */
   #resetOptionsList() {
     this.#slottedOptions.forEach((option) => {
-      FilterableSelectBase.#hideOption(option, false);
+      const hide = this._multiple ? this._value.has(option.value) : false;
+      FilterableSelectBase._hideOption(option, hide);
     });
   }
 
@@ -587,6 +589,10 @@ export default class FilterableSelectBase extends HTMLElement {
         ::slotted(option[selected]) {
           background-color: #ddd;
           border-color: #bbb;
+        }
+
+        ::slotted(option[hidden]) {
+          display: none;
         }
       </style>
       <div
