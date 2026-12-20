@@ -1,6 +1,5 @@
 // @ts-check
 import FilterableSelectBase from "./filterable-select-base.js";
-/** @typedef {import("./filterable-select-base").EventHandler} EventHandler */
 
 export default class FilterableSelectMultiple extends FilterableSelectBase {
   // #region Private and protected properties
@@ -8,6 +7,31 @@ export default class FilterableSelectMultiple extends FilterableSelectBase {
   _multiple = true;
   // #endregion Private and protected properties
 
+  // #region Public getters
+  /** @type {string[]} */
+  get value() {
+    return Array.from(this._value);
+  }
+  // #endregion Public getters
+
+  // #region Lifecycle methods
+  connectedCallback() {
+    this._setInitialValue();
+    super.connectedCallback();
+  }
+  // #endregion Lifecycle methods
+
   // #region Private methods
+  _setInitialValue() {
+    const { checkedOptions, checkedValues } =
+      this._getInitialOptionsAndValues();
+    if (checkedValues.length === 0) return;
+
+    this._value = new Set(checkedValues);
+    checkedOptions.forEach((option) => {
+      option.hidden = true;
+      option.selected = true;
+    });
+  }
   // #endregion Private methods
 }
