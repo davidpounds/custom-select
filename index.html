@@ -9,7 +9,10 @@
   </head>
   <body>
     <form>
-      <custom-select name="custom-select-single" placeholder="Select an option">
+      <filterable-select
+        name="custom-select-single"
+        placeholder="Select an option"
+      >
         <option value="AF">Afghanistan</option>
         <option value="AX">Åland Islands</option>
         <option value="AL">Albania</option>
@@ -261,12 +264,11 @@
         <option value="YE">Yemen</option>
         <option value="ZM">Zambia</option>
         <option value="ZW">Zimbabwe</option>
-      </custom-select>
+      </filterable-select>
 
-      <custom-select
+      <filterable-select-multiple
         name="custom-select-multiple"
         placeholder="Select an option"
-        multiple
       >
         <option value="AF">Afghanistan</option>
         <option value="AX">Åland Islands</option>
@@ -519,7 +521,7 @@
         <option value="YE">Yemen</option>
         <option value="ZM">Zambia</option>
         <option value="ZW">Zimbabwe</option>
-      </custom-select>
+      </filterable-select-multiple>
 
       <button type="submit">Submit</button>
     </form>

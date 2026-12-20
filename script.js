@@ -1,12 +1,12 @@
 // @ts-check
-import CustomSelect from "./custom-select.js";
+import FilterableSelect from "./filterable-select.js";
+import FilterableSelectMultiple from "./filterable-select-multiple.js";
 
-customElements.define("custom-select", CustomSelect);
+customElements.define("filterable-select", FilterableSelect);
+customElements.define("filterable-select-multiple", FilterableSelectMultiple);
 
 const form = document.querySelector("form");
 const output = document.querySelector("output");
-const isMultiple =
-  document.querySelector("custom-select")?.hasAttribute("multiple") ?? false;
 
 form?.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -15,6 +15,7 @@ form?.addEventListener("submit", (event) => {
   /** @type {Map<string, string|string[]>} */
   const values = new Map();
   formInputNames.forEach((name) => {
+    const isMultiple = name.includes("multiple");
     values.set(
       name,
       isMultiple
