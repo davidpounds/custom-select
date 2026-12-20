@@ -378,23 +378,24 @@ export default class FilterableSelectBase extends HTMLElement {
    * @param {HTMLElement|null} focussedOption
    */
   #handleTabOrder(key, focussedOption) {
+    const filterFocussed = this.#filter?.matches(":focus");
     const firstOption = this.#slottedOptions.at(0) ?? null;
     const lastOption = this.#slottedOptions.at(-1) ?? null;
-    if (!firstOption || !lastOption) return;
+    if (!firstOption || !lastOption || !this.#filter) return;
 
     if (key === "ArrowDown") {
       const nextOption = /** @type {HTMLElement | null} */ (
-        focussedOption?.nextElementSibling ?? firstOption
+        filterFocussed
+          ? firstOption
+          : (focussedOption?.nextElementSibling ?? this.#filter)
       );
       nextOption?.focus();
     } else if (key === "ArrowUp") {
-      let prevOption = /** @type {HTMLElement | null} */ (
-        focussedOption?.previousElementSibling ??
-          this.#optionsPopover?.querySelector("option:last-of-type")
+      const prevOption = /** @type {HTMLElement | null} */ (
+        filterFocussed
+          ? lastOption
+          : (focussedOption?.previousElementSibling ?? this.#filter)
       );
-      if (!prevOption?.matches("option")) {
-        prevOption = lastOption;
-      }
       prevOption?.focus();
     }
   }
@@ -564,13 +565,12 @@ export default class FilterableSelectBase extends HTMLElement {
           position-area: block-end span-inline-end;
           position-try-fallbacks: flip-block;
           border: 1px solid #444;
-          max-block-size: 40dvb;
-          overflow-y: auto;
         }
 
-        input[type="search"] {
-          position: sticky;
-          inset-block-start: 0;
+        #options-popover slot {
+          display: block;
+          max-block-size: 40dvb;
+          overflow-y: auto;
         }
 
         ::slotted(option) {
