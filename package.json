@@ -1,0 +1,10 @@
+{
+  "name": "custom-select",
+  "scripts": {
+    "start": "json-server --watch ./db.json"
+  },
+  "packageManager": "yarn@4.12.0",
+  "devDependencies": {
+    "json-server": "^1.0.0-beta.15"
+  }
+}
