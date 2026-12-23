@@ -29,7 +29,7 @@ export default class FilterableSelectMultiple extends FilterableSelectBase {
 
     this._value = new Set(checkedValues);
     checkedOptions.forEach((option) => {
-      FilterableSelectMultiple._hideOption(option, true);
+      FilterableSelectMultiple._hideElement(option, true);
       FilterableSelectMultiple._selectOption(option, true);
     });
   }

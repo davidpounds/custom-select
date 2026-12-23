@@ -2,6 +2,18 @@
 
 // #region Types
 /** @typedef {any[]} EventHandler */
+
+/**
+ * @typedef {object} PaginatedResult
+ * @property {number} first
+ * @property {number|null} prev
+ * @property {number|null} next
+ * @property {number} last
+ * @property {number} pages
+ * @property {number} items
+ * @property {{id: string, name: string}[]} data
+ * @property {number} timestamp
+ */
 // #endregion Types
 
 export default class FilterableSelectBase extends HTMLElement {
@@ -9,8 +21,9 @@ export default class FilterableSelectBase extends HTMLElement {
   static formAssociated = true;
 
   static get observedAttributes() {
-    // Value can't be set using attributes on the `<filterable-select>` tag. Set the `checked` attribute of the child `<option>` tags instead
-    // The `name`, `url` and `placeholder` attributes can't be changed via JS, but their values are read from the HTML attributes
+    // Value can can't be set using an attribute on the `<filterable-select>` tag. Set the `checked` attribute of the child `<option>` tags instead.
+    // `value` can be programatically read but not set using JS on the tag object.
+    // The `name`, `aipurl`, `createurl` and `placeholder` attributes can't be changed via JS, but their values are read from the HTML attributes.
     return ["disabled"];
   }
   // #endregion Static properties
@@ -42,8 +55,18 @@ export default class FilterableSelectBase extends HTMLElement {
   }
 
   /** @type {string} */
-  get #url() {
-    return this.getAttribute("url") ?? "";
+  get #apiurl() {
+    return this.getAttribute("apiurl") ?? "";
+  }
+
+  /** @type {string} */
+  get #createurl() {
+    return this.getAttribute("createurl") ?? "";
+  }
+
+  /** @type {boolean} */
+  get #usingApi() {
+    return this.#apiurl !== "";
   }
 
   /** @type {string} */
@@ -76,7 +99,7 @@ export default class FilterableSelectBase extends HTMLElement {
   }
 
   /** @type {HTMLElement | null} */
-  get #optionsPopover() {
+  get #popover() {
     return this.#shadowRoot.querySelector("#options-popover");
   }
 
@@ -97,13 +120,9 @@ export default class FilterableSelectBase extends HTMLElement {
   get #EVENT_HANDLERS() {
     return [
       [this.#filter, "input", this.#filterInputHandlerBound],
-      [
-        this.#optionsPopover,
-        "beforetoggle",
-        this.#optionsPopoverBeforeToggleHandlerBound,
-      ],
-      [this.#optionsPopover, "toggle", this.#optionsPopoverToggleHandlerBound],
-      [this.#optionsPopover, "click", this.#optionsPopoverClickHandlerBound],
+      [this.#popover, "beforetoggle", this.#popoverBeforeToggleHandlerBound],
+      [this.#popover, "toggle", this.#popoverToggleHandlerBound],
+      [this.#popover, "click", this.#popoverClickHandlerBound],
       [this, "click", this.#filterableSelectClickHandlerBound],
       [this, "keydown", this.#filterableSelectKeydownHandlerBound],
     ];
@@ -120,7 +139,7 @@ export default class FilterableSelectBase extends HTMLElement {
   /** @type {boolean} */
   set disabled(value) {
     this.#_disabled = Boolean(value);
-    this.toggleAttribute("disabled", this.#_disabled);
+    FilterableSelectBase.#disableElement(this, this.#_disabled);
   }
   // #endregion Public getters and setters
 
@@ -129,7 +148,9 @@ export default class FilterableSelectBase extends HTMLElement {
     super();
     if (!this.hasAttribute("tabindex")) this.tabIndex = 0;
     this.#shadowRoot = this.attachShadow({ mode: "open" });
-    this.#shadowRoot.innerHTML = FilterableSelectBase.#getShadowRootTemplate();
+    this.#shadowRoot.innerHTML = FilterableSelectBase.#getShadowRootTemplate(
+      this.#usingApi,
+    );
     this.#internals = this.attachInternals();
   }
 
@@ -167,26 +188,62 @@ export default class FilterableSelectBase extends HTMLElement {
     if (!this.#filter) return;
 
     const filterValue = this.#filter.value;
-    if (!filterValue) {
-      this.#resetOptionsList();
-      return;
-    }
-
-    this.#filterOptionsList(filterValue);
+    this.#usingApi
+      ? this.#apiOptionFilter(filterValue)
+      : this.#inlineOptionFilter(filterValue);
   }
   #filterInputHandlerBound = this.#filterInputHandler.bind(this);
 
+  /**
+   * @param {string} filterValue
+   */
+  async #apiOptionFilter(filterValue) {
+    if (filterValue) {
+      const {
+        data = [],
+        items = 0,
+        timestamp = 0,
+      } = (await FilterableSelectBase.#loadFromApi(
+        this.#apiurl,
+        filterValue,
+      )) ?? {};
+      const filterMore = data.length > items;
+
+      this.replaceChildren(
+        ...data.map(({ id, name }) => {
+          const option = document.createElement("option");
+          option.value = id;
+          option.textContent = name;
+          return option;
+        }),
+      );
+    } else {
+      this.#resetOptionsList();
+    }
+  }
+
+  /**
+   * @param {string} filterValue
+   */
+  #inlineOptionFilter(filterValue) {
+    if (filterValue) {
+      this.#filterOptionsList(filterValue);
+    } else {
+      this.#resetOptionsList();
+    }
+  }
+
   /** @type {EventListener} */
-  #optionsPopoverBeforeToggleHandler(event) {
+  #popoverBeforeToggleHandler(event) {
     if (/** @type {ToggleEvent} */ (event).newState === "closed") return;
 
     this.#resetOptionsList();
   }
-  #optionsPopoverBeforeToggleHandlerBound =
-    this.#optionsPopoverBeforeToggleHandler.bind(this);
+  #popoverBeforeToggleHandlerBound =
+    this.#popoverBeforeToggleHandler.bind(this);
 
   /** @type {EventListener} */
-  #optionsPopoverToggleHandler(event) {
+  #popoverToggleHandler(event) {
     const newState = /** @type {ToggleEvent} */ (event).newState;
     if (newState === "closed") {
       document.removeEventListener("click", this.#focusOutsideHandlerBound);
@@ -202,20 +259,19 @@ export default class FilterableSelectBase extends HTMLElement {
     }
     this.#filter?.focus();
   }
-  #optionsPopoverToggleHandlerBound =
-    this.#optionsPopoverToggleHandler.bind(this);
+  #popoverToggleHandlerBound = this.#popoverToggleHandler.bind(this);
 
   /** @type {EventListener} */
   #focusOutsideHandler(event) {
     const target = FilterableSelectBase.#eventFiredOnTarget(event, this);
     if (target === null) {
-      this.#optionsPopover?.hidePopover();
+      this.#popover?.hidePopover();
     }
   }
   #focusOutsideHandlerBound = this.#focusOutsideHandler.bind(this);
 
   /** @type {EventListener} */
-  #optionsPopoverClickHandler(event) {
+  #popoverClickHandler(event) {
     const selectedOption = /** @type {HTMLOptionElement} */ (
       FilterableSelectBase.#eventFiredOnTarget(event, "option")
     );
@@ -225,7 +281,7 @@ export default class FilterableSelectBase extends HTMLElement {
     if (value === undefined) return;
 
     if (this._multiple) {
-      FilterableSelectBase._hideOption(selectedOption, true);
+      FilterableSelectBase._hideElement(selectedOption, true);
     }
     this.#addValue(value);
 
@@ -239,10 +295,9 @@ export default class FilterableSelectBase extends HTMLElement {
       this.#filter.value = "";
     }
     event.stopPropagation();
-    this.#optionsPopover?.hidePopover();
+    this.#popover?.hidePopover();
   }
-  #optionsPopoverClickHandlerBound =
-    this.#optionsPopoverClickHandler.bind(this);
+  #popoverClickHandlerBound = this.#popoverClickHandler.bind(this);
 
   /**
    * @param {Event} event
@@ -254,7 +309,7 @@ export default class FilterableSelectBase extends HTMLElement {
       ".remove-button",
     );
     if (!target) {
-      this.#optionsPopover?.togglePopover();
+      this.#popover?.togglePopover();
       return;
     }
 
@@ -267,7 +322,7 @@ export default class FilterableSelectBase extends HTMLElement {
       (option) => option.value === value,
     );
     if (matchingOption) {
-      FilterableSelectBase._hideOption(matchingOption, false);
+      FilterableSelectBase._hideElement(matchingOption, false);
       FilterableSelectBase._selectOption(matchingOption, false);
     }
   };
@@ -280,18 +335,18 @@ export default class FilterableSelectBase extends HTMLElement {
     const focussedOption = /** @type {HTMLElement | null} */ (
       this.#slottedOptions.find((option) => option.matches(":focus"))
     );
-    const popoverOpen = this.#optionsPopover?.matches(":popover-open") ?? false;
+    const popoverOpen = this.#popover?.matches(":popover-open") ?? false;
     switch (key) {
       case "Escape":
         event.preventDefault();
-        this.#optionsPopover?.hidePopover();
+        this.#popover?.hidePopover();
         this.#selectedValueWrapper?.focus();
         break;
       case "ArrowDown":
       case "ArrowUp":
         event.preventDefault();
         if (!popoverOpen) {
-          this.#optionsPopover?.showPopover();
+          this.#popover?.showPopover();
           return;
         }
         this.#handleTabOrder(key, focussedOption);
@@ -300,7 +355,7 @@ export default class FilterableSelectBase extends HTMLElement {
       case " ":
         event.preventDefault();
         if (!popoverOpen) {
-          this.#optionsPopover?.showPopover();
+          this.#popover?.showPopover();
         } else {
           focussedOption?.click();
         }
@@ -314,13 +369,13 @@ export default class FilterableSelectBase extends HTMLElement {
   // #region Private methods
   /**
    * @description Set the `hidden` property and toggles the `hidden` attribute based on the passed value
-   * @param {HTMLOptionElement} option
+   * @param {HTMLElement} element
    * @param {boolean} hidden
    * @returns {void}
    */
-  static _hideOption(option, hidden) {
-    option.hidden = hidden;
-    option.toggleAttribute("hidden", hidden);
+  static _hideElement(element, hidden) {
+    element.hidden = hidden;
+    element.toggleAttribute("hidden", hidden);
   }
 
   /**
@@ -332,6 +387,16 @@ export default class FilterableSelectBase extends HTMLElement {
   static _selectOption(option, selected) {
     option.selected = selected;
     option.toggleAttribute("selected", selected);
+  }
+
+  /**
+   * @description Toggles the `disabled` attribute based on the passed value
+   * @param {HTMLElement} element
+   * @param {boolean} disabled
+   * @returns {void}
+   */
+  static #disableElement(element, disabled) {
+    element.toggleAttribute("disabled", disabled);
   }
 
   #addOptionTabIndex() {
@@ -414,17 +479,36 @@ export default class FilterableSelectBase extends HTMLElement {
     const filterText = FilterableSelectBase.#removeAccents(filterValue)
       .toLowerCase()
       .trim();
+    let visibleElements = 0;
     this.#slottedOptions.forEach((option) => {
       const optionText = FilterableSelectBase.#removeAccents(
         option.textContent ?? "",
       )
         .toLowerCase()
         .trim();
-      FilterableSelectBase._hideOption(
-        option,
-        !optionText.includes(filterText),
-      );
+      const show = optionText.includes(filterText);
+      FilterableSelectBase._hideElement(option, !show);
+      visibleElements += show ? 1 : 0;
     });
+
+    this.#popover?.querySelector(".insert-link")?.remove();
+    this.#popover?.querySelector(".no-records")?.remove();
+
+    if (visibleElements === 0) {
+      this.#popover?.insertAdjacentHTML(
+        "beforeend",
+        `<div class="no-records">No records matched &quot;${filterValue.trim()}&quot;</div>`,
+      );
+    }
+
+    if (visibleElements >= 5 || !this.#createurl) return;
+
+    const createUrl = new URL(this.#createurl, document.location.href);
+    createUrl.searchParams.append("name", filterValue.trim());
+    this.#popover?.insertAdjacentHTML(
+      "beforeend",
+      `<a href="${createUrl}" class="insert-link">Create new entry for ${filterValue.trim()}</a>`,
+    );
   }
 
   /**
@@ -433,7 +517,7 @@ export default class FilterableSelectBase extends HTMLElement {
   #resetOptionsList() {
     this.#slottedOptions.forEach((option) => {
       const hide = this._multiple ? this._value.has(option.value) : false;
-      FilterableSelectBase._hideOption(option, hide);
+      FilterableSelectBase._hideElement(option, hide);
     });
   }
 
@@ -506,11 +590,59 @@ export default class FilterableSelectBase extends HTMLElement {
     }
     return span;
   }
+
+  /**
+   * @param {string} url
+   * @param {string} [filter=""]
+   * @param {number} [page=0]
+   * @param {number} [limit=20]
+   * @returns {Promise<PaginatedResult | null>}
+   */
+  static async #loadFromApi(url, filter = "", page = 0, limit = 20) {
+    if (!url) return null;
+
+    try {
+      const apiUrl = new URL(url, document.location.href);
+      apiUrl.searchParams.append("_page", page.toFixed(0));
+      apiUrl.searchParams.append("_per_page", limit.toFixed(0));
+      if (filter) {
+        apiUrl.searchParams.append(
+          "_where",
+          JSON.stringify({
+            or: [
+              {
+                id: {
+                  contains: filter,
+                },
+              },
+              {
+                name: {
+                  contains: filter,
+                },
+              },
+            ],
+          }),
+        );
+      }
+      const result = await fetch(apiUrl.href);
+      const data = await result.json();
+      return /** @type {PaginatedResult} */ ({
+        ...data,
+        timestamp: new Date().getTime(),
+      });
+    } catch (error) {
+      console.error(error);
+    }
+    return null;
+  }
   // #endregion Private methods
 
   // #region Template
-  /** @returns {string} */
-  static #getShadowRootTemplate() {
+  /**
+   * @param {boolean} usingApi
+   * @returns {string}
+   */
+  static #getShadowRootTemplate(usingApi) {
     return `
       <style>
         :host {
@@ -566,18 +698,28 @@ export default class FilterableSelectBase extends HTMLElement {
           position-try-fallbacks: flip-block;
           border: 1px solid #444;
         }
-
+          
         #options-popover slot {
           display: block;
+          min-inline-size: 15rem;
           max-block-size: 40dvb;
           overflow-y: auto;
         }
 
+        .insert-link,
+        .no-records,
         ::slotted(option) {
           display: block;
           padding: 0.5rem;
-          cursor: pointer;
           border: 1px solid transparent;
+        }
+        
+        .no-records {
+          color: #666;
+        }
+        
+        ::slotted(option) {
+          cursor: pointer;
         }
 
         ::slotted(option:focus),
@@ -602,7 +744,7 @@ export default class FilterableSelectBase extends HTMLElement {
         id="selected-value"
       ></div>
       <div popover="manual" id="options-popover" class="text-ellipsis" role="listbox">
-        <input type="search" value="" placeholder="Type to filter options..." />
+        <input type="search" value="" placeholder="${usingApi ? "Start typing to see options..." : "Type to filter options..."}" />
         <slot></slot>
       </div>
     `;
