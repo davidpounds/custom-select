@@ -1,6 +1,6 @@
 // @ts-check
-import FilterableSelect from "./filterable-select.js";
-import FilterableSelectMultiple from "./filterable-select-multiple.js";
+import FilterableSelect from "./filterable-select/filterable-select.js";
+import FilterableSelectMultiple from "./filterable-select/filterable-select-multiple.js";
 
 customElements.define("filterable-select", FilterableSelect);
 customElements.define("filterable-select-multiple", FilterableSelectMultiple);

@@ -1,19 +1,10 @@
 // @ts-check
 
+import { apiOptionFilter } from "./api.js";
+
 // #region Types
 /** @typedef {any[]} EventHandler */
 
-/**
- * @typedef {object} PaginatedResult
- * @property {number} first
- * @property {number|null} prev
- * @property {number|null} next
- * @property {number} last
- * @property {number} pages
- * @property {number} items
- * @property {{id: string, name: string}[]} data
- * @property {number} timestamp
- */
 // #endregion Types
 
 export default class FilterableSelectBase extends HTMLElement {
@@ -198,27 +189,13 @@ export default class FilterableSelectBase extends HTMLElement {
    * @param {string} filterValue
    */
   async #apiOptionFilter(filterValue) {
-    if (filterValue) {
-      const {
-        data = [],
-        items = 0,
-        timestamp = 0,
-      } = (await FilterableSelectBase.#loadFromApi(
-        this.#apiurl,
-        filterValue,
-      )) ?? {};
-      const filterMore = data.length > items;
-
-      this.replaceChildren(
-        ...data.map(({ id, name }) => {
-          const option = document.createElement("option");
-          option.value = id;
-          option.textContent = name;
-          return option;
-        }),
-      );
-    } else {
+    if (!filterValue) {
       this.#resetOptionsList();
+      return;
+    }
+    const options = (await apiOptionFilter(this.#apiurl, filterValue)) ?? null;
+    if (options !== null) {
+      this.replaceChildren(...options);
     }
   }
 
@@ -497,7 +474,7 @@ export default class FilterableSelectBase extends HTMLElement {
     if (visibleElements === 0) {
       this.#popover?.insertAdjacentHTML(
         "beforeend",
-        `<div class="no-records">No records matched &quot;${filterValue.trim()}&quot;</div>`,
+        `<div class="optionlike no-records">No records matched &quot;${filterValue.trim()}&quot;</div>`,
       );
     }
 
@@ -507,7 +484,7 @@ export default class FilterableSelectBase extends HTMLElement {
     createUrl.searchParams.append("name", filterValue.trim());
     this.#popover?.insertAdjacentHTML(
       "beforeend",
-      `<a href="${createUrl}" class="insert-link">Create new entry for ${filterValue.trim()}</a>`,
+      `<a href="${createUrl}" class="optionlike insert-link">Create new entry for ${filterValue.trim()}</a>`,
     );
   }
 
@@ -590,51 +567,6 @@ export default class FilterableSelectBase extends HTMLElement {
     }
     return span;
   }
-
-  /**
-   * @param {string} url
-   * @param {string} [filter=""]
-   * @param {number} [page=0]
-   * @param {number} [limit=20]
-   * @returns {Promise<PaginatedResult | null>}
-   */
-  static async #loadFromApi(url, filter = "", page = 0, limit = 20) {
-    if (!url) return null;
-
-    try {
-      const apiUrl = new URL(url, document.location.href);
-      apiUrl.searchParams.append("_page", page.toFixed(0));
-      apiUrl.searchParams.append("_per_page", limit.toFixed(0));
-      if (filter) {
-        apiUrl.searchParams.append(
-          "_where",
-          JSON.stringify({
-            or: [
-              {
-                id: {
-                  contains: filter,
-                },
-              },
-              {
-                name: {
-                  contains: filter,
-                },
-              },
-            ],
-          }),
-        );
-      }
-      const result = await fetch(apiUrl.href);
-      const data = await result.json();
-      return /** @type {PaginatedResult} */ ({
-        ...data,
-        timestamp: new Date().getTime(),
-      });
-    } catch (error) {
-      console.error(error);
-    }
-    return null;
-  }
   // #endregion Private methods
 
   // #region Template
@@ -706,15 +638,15 @@ export default class FilterableSelectBase extends HTMLElement {
           overflow-y: auto;
         }
 
-        .insert-link,
-        .no-records,
+        ::slotted(.optionlike),
         ::slotted(option) {
           display: block;
           padding: 0.5rem;
           border: 1px solid transparent;
         }
         
-        .no-records {
+        ::slotted(.no-records),
+        ::slotted(.filter-more) {
           color: #666;
         }
         
