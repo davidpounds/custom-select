@@ -1,5 +1,6 @@
 // @ts-check
 import FilterableSelectBase from "./filterable-select-base.js";
+import { getInitialOptionsAndValues } from "./option-list.js";
 
 export default class FilterableSelect extends FilterableSelectBase {
   // #region Private and protected properties
@@ -26,7 +27,7 @@ export default class FilterableSelect extends FilterableSelectBase {
 
   // #region Private methods
   _setInitialValue() {
-    const { checkedValues } = this._getInitialOptionsAndValues();
+    const { checkedValues } = getInitialOptionsAndValues(this._slottedOptions);
     if (checkedValues.length === 0) return;
 
     this._value = new Set([checkedValues.at(0) ?? ""]);

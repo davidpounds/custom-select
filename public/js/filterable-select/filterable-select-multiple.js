@@ -1,5 +1,10 @@
 // @ts-check
 import FilterableSelectBase from "./filterable-select-base.js";
+import {
+  getInitialOptionsAndValues,
+  hideElement,
+  selectOption,
+} from "./option-list.js";
 
 export default class FilterableSelectMultiple extends FilterableSelectBase {
   // #region Private and protected properties
@@ -23,14 +28,15 @@ export default class FilterableSelectMultiple extends FilterableSelectBase {
 
   // #region Private methods
   _setInitialValue() {
-    const { checkedOptions, checkedValues } =
-      this._getInitialOptionsAndValues();
+    const { checkedOptions, checkedValues } = getInitialOptionsAndValues(
+      this._slottedOptions,
+    );
     if (checkedValues.length === 0) return;
 
     this._value = new Set(checkedValues);
     checkedOptions.forEach((option) => {
-      FilterableSelectMultiple._hideElement(option, true);
-      FilterableSelectMultiple._selectOption(option, true);
+      hideElement(option, true);
+      selectOption(option, true);
     });
   }
   // #endregion Private methods

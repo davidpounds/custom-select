@@ -1,6 +1,14 @@
 // @ts-check
 
 import { apiOptionFilter } from "./api.js";
+import { getShadowRootTemplate } from "./shadow-dom.js";
+import {
+  addOptionTabIndex,
+  disableElement,
+  hideElement,
+  selectOption,
+  filterOptionsList,
+} from "./option-list.js";
 
 // #region Types
 /** @typedef {any[]} EventHandler */
@@ -67,7 +75,7 @@ export default class FilterableSelectBase extends HTMLElement {
 
   /** @type {HTMLElement[]} */
   get #chosenLabels() {
-    const chosenOptions = this.#slottedOptions.filter((o) =>
+    const chosenOptions = this._slottedOptions.filter((o) =>
       this._value.has(o.value),
     );
 
@@ -95,7 +103,7 @@ export default class FilterableSelectBase extends HTMLElement {
   }
 
   /** @type {HTMLOptionElement[]} */
-  get #slottedOptions() {
+  get _slottedOptions() {
     const slot = this.#shadowRoot.querySelector("slot");
     if (!slot) return [];
 
@@ -130,7 +138,7 @@ export default class FilterableSelectBase extends HTMLElement {
   /** @type {boolean} */
   set disabled(value) {
     this.#_disabled = Boolean(value);
-    FilterableSelectBase.#disableElement(this, this.#_disabled);
+    disableElement(this, this.#_disabled);
   }
   // #endregion Public getters and setters
 
@@ -139,16 +147,14 @@ export default class FilterableSelectBase extends HTMLElement {
     super();
     if (!this.hasAttribute("tabindex")) this.tabIndex = 0;
     this.#shadowRoot = this.attachShadow({ mode: "open" });
-    this.#shadowRoot.innerHTML = FilterableSelectBase.#getShadowRootTemplate(
-      this.#usingApi,
-    );
+    this.#shadowRoot.innerHTML = getShadowRootTemplate(this.#usingApi);
     this.#internals = this.attachInternals();
   }
 
   connectedCallback() {
     this.#updateSelectedValueWrapperText();
     this.#updateFormValues();
-    this.#addOptionTabIndex();
+    addOptionTabIndex(this._slottedOptions);
     this.#EVENT_HANDLERS.forEach(([target, type, handler]) => {
       target?.addEventListener(type, handler);
     });
@@ -204,7 +210,12 @@ export default class FilterableSelectBase extends HTMLElement {
    */
   #inlineOptionFilter(filterValue) {
     if (filterValue) {
-      this.#filterOptionsList(filterValue);
+      filterOptionsList(
+        this._slottedOptions,
+        filterValue,
+        this.#popover,
+        this.#createurl,
+      );
     } else {
       this.#resetOptionsList();
     }
@@ -258,13 +269,13 @@ export default class FilterableSelectBase extends HTMLElement {
     if (value === undefined) return;
 
     if (this._multiple) {
-      FilterableSelectBase._hideElement(selectedOption, true);
+      hideElement(selectedOption, true);
     }
     this.#addValue(value);
 
-    this.#slottedOptions.forEach((option) => {
+    this._slottedOptions.forEach((option) => {
       const isSelected = this._value.has(option.value);
-      FilterableSelectBase._selectOption(option, isSelected);
+      selectOption(option, isSelected);
     });
 
     this.#updateSelectedValueWrapperText();
@@ -295,12 +306,12 @@ export default class FilterableSelectBase extends HTMLElement {
 
     this.#removeValue(value);
     this.#updateSelectedValueWrapperText();
-    const matchingOption = this.#slottedOptions.find(
+    const matchingOption = this._slottedOptions.find(
       (option) => option.value === value,
     );
     if (matchingOption) {
-      FilterableSelectBase._hideElement(matchingOption, false);
-      FilterableSelectBase._selectOption(matchingOption, false);
+      hideElement(matchingOption, false);
+      selectOption(matchingOption, false);
     }
   };
   #filterableSelectClickHandlerBound =
@@ -310,7 +321,7 @@ export default class FilterableSelectBase extends HTMLElement {
   #filterableSelectKeydownHandler(event) {
     const key = /** @type {KeyboardEvent} */ (event).key;
     const focussedOption = /** @type {HTMLElement | null} */ (
-      this.#slottedOptions.find((option) => option.matches(":focus"))
+      this._slottedOptions.find((option) => option.matches(":focus"))
     );
     const popoverOpen = this.#popover?.matches(":popover-open") ?? false;
     switch (key) {
@@ -345,44 +356,6 @@ export default class FilterableSelectBase extends HTMLElement {
 
   // #region Private methods
   /**
-   * @description Set the `hidden` property and toggles the `hidden` attribute based on the passed value
-   * @param {HTMLElement} element
-   * @param {boolean} hidden
-   * @returns {void}
-   */
-  static _hideElement(element, hidden) {
-    element.hidden = hidden;
-    element.toggleAttribute("hidden", hidden);
-  }
-
-  /**
-   * @description Set the `selected` property and toggles the `selected` attribute based on the passed value
-   * @param {HTMLOptionElement} option
-   * @param {boolean} selected
-   * @returns {void}
-   */
-  static _selectOption(option, selected) {
-    option.selected = selected;
-    option.toggleAttribute("selected", selected);
-  }
-
-  /**
-   * @description Toggles the `disabled` attribute based on the passed value
-   * @param {HTMLElement} element
-   * @param {boolean} disabled
-   * @returns {void}
-   */
-  static #disableElement(element, disabled) {
-    element.toggleAttribute("disabled", disabled);
-  }
-
-  #addOptionTabIndex() {
-    this.#slottedOptions.forEach((option) => {
-      option.tabIndex = 0;
-    });
-  }
-
-  /**
    * @param {Event} event
    * @param {HTMLElement|string} target
    * @returns {HTMLElement|null}
@@ -405,24 +378,13 @@ export default class FilterableSelectBase extends HTMLElement {
   }
 
   /**
-   * @returns {{checkedOptions: HTMLOptionElement[], checkedValues: string[]}}
-   */
-  _getInitialOptionsAndValues() {
-    const checkedOptions = this.#slottedOptions.filter(
-      (option) => option.selected,
-    );
-    const checkedValues = checkedOptions.map((option) => option.value);
-    return { checkedOptions, checkedValues };
-  }
-
-  /**
    * @param {"ArrowUp"|"ArrowDown"} key
    * @param {HTMLElement|null} focussedOption
    */
   #handleTabOrder(key, focussedOption) {
     const filterFocussed = this.#filter?.matches(":focus");
-    const firstOption = this.#slottedOptions.at(0) ?? null;
-    const lastOption = this.#slottedOptions.at(-1) ?? null;
+    const firstOption = this._slottedOptions.at(0) ?? null;
+    const lastOption = this._slottedOptions.at(-1) ?? null;
     if (!firstOption || !lastOption || !this.#filter) return;
 
     if (key === "ArrowDown") {
@@ -449,52 +411,12 @@ export default class FilterableSelectBase extends HTMLElement {
   }
 
   /**
-   * @param {string} filterValue
-   * @returns {void}
-   */
-  #filterOptionsList(filterValue) {
-    const filterText = FilterableSelectBase.#removeAccents(filterValue)
-      .toLowerCase()
-      .trim();
-    let visibleElements = 0;
-    this.#slottedOptions.forEach((option) => {
-      const optionText = FilterableSelectBase.#removeAccents(
-        option.textContent ?? "",
-      )
-        .toLowerCase()
-        .trim();
-      const show = optionText.includes(filterText);
-      FilterableSelectBase._hideElement(option, !show);
-      visibleElements += show ? 1 : 0;
-    });
-
-    this.#popover?.querySelector(".insert-link")?.remove();
-    this.#popover?.querySelector(".no-records")?.remove();
-
-    if (visibleElements === 0) {
-      this.#popover?.insertAdjacentHTML(
-        "beforeend",
-        `<div class="optionlike no-records">No records matched &quot;${filterValue.trim()}&quot;</div>`,
-      );
-    }
-
-    if (visibleElements >= 5 || !this.#createurl) return;
-
-    const createUrl = new URL(this.#createurl, document.location.href);
-    createUrl.searchParams.append("name", filterValue.trim());
-    this.#popover?.insertAdjacentHTML(
-      "beforeend",
-      `<a href="${createUrl}" class="optionlike insert-link">Create new entry for ${filterValue.trim()}</a>`,
-    );
-  }
-
-  /**
    * @returns {void}
    */
   #resetOptionsList() {
-    this.#slottedOptions.forEach((option) => {
+    this._slottedOptions.forEach((option) => {
       const hide = this._multiple ? this._value.has(option.value) : false;
-      FilterableSelectBase._hideElement(option, hide);
+      hideElement(option, hide);
     });
   }
 
@@ -531,14 +453,6 @@ export default class FilterableSelectBase extends HTMLElement {
   }
 
   /**
-   * @param {string} str
-   * @returns {string}
-   */
-  static #removeAccents(str) {
-    return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  }
-
-  /**
    * @param {string} placeholder
    * @returns {HTMLElement}
    */
@@ -568,118 +482,4 @@ export default class FilterableSelectBase extends HTMLElement {
     return span;
   }
   // #endregion Private methods
-
-  // #region Template
-  /**
-   * @param {boolean} usingApi
-   * @returns {string}
-   */
-  static #getShadowRootTemplate(usingApi) {
-    return `
-      <style>
-        :host {
-          display: inline-block;
-          border: 1px solid #444;
-          padding-block: 0.25rem;
-          padding-inline: 0.5rem 1.5rem;
-          background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%3E%0A%3Cpath%20d%3D%22M9.5%2010.5L12.1997%2013.1997V13.1997C12.3656%2013.3656%2012.6344%2013.3656%2012.8003%2013.1997V13.1997L15.5%2010.5%22%20stroke%3D%22%23444%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%0A%3C%2Fsvg%3E");
-          background-repeat: no-repeat;
-          background-size: 1.6rem 1.6rem;
-          background-position: right center;
-          anchor-name: --input-anchor;
-        }
-
-        :host(:focus-visible) {
-          outline: 2px solid currentColor;
-          outline-offset: 2px;
-        }
-
-        .text-ellipsis {
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-        }
-
-        #selected-value,
-        input {
-          font: inherit;
-          width: 100%;
-          box-sizing: border-box;
-        }
-
-        input {
-          padding: 0.25rem 0.5rem;
-          border: 1px solid #444;
-        }
-
-        [multiple] .chosen-value {
-          border-radius: 50dvi;
-          background: #ccc;
-          padding: 0.25rem 0.5rem;
-        }
-
-        .chosen-value button {
-          border: none;
-          background: transparent;
-        }
-
-        #options-popover {
-          position: absolute;
-          position-anchor: --input-anchor;
-          position-area: block-end span-inline-end;
-          position-try-fallbacks: flip-block;
-          border: 1px solid #444;
-        }
-          
-        #options-popover slot {
-          display: block;
-          min-inline-size: 15rem;
-          max-block-size: 40dvb;
-          overflow-y: auto;
-        }
-
-        ::slotted(.optionlike),
-        ::slotted(option) {
-          display: block;
-          padding: 0.5rem;
-          border: 1px solid transparent;
-        }
-        
-        ::slotted(.no-records),
-        ::slotted(.filter-more) {
-          color: #666;
-        }
-        
-        ::slotted(option) {
-          cursor: pointer;
-        }
-
-        ::slotted(option:focus),
-        ::slotted(option:hover) {
-          background-color: #eee;
-          border-color: #ccc;
-        }
-
-        ::slotted(option[selected]) {
-          background-color: #ddd;
-          border-color: #bbb;
-        }
-
-        ::slotted(option[hidden]) {
-          display: none;
-        }
-      </style>
-      <div
-        class="text-ellipsis"
-        aria-haspopup="listbox"
-        aria-expanded="false"
-        id="selected-value"
-      ></div>
-      <div popover="manual" id="options-popover" class="text-ellipsis" role="listbox">
-        <input type="search" value="" placeholder="${usingApi ? "Start typing to see options..." : "Type to filter options..."}" />
-        <slot></slot>
-      </div>
-    `;
-  }
-  // #endregion Template
 }
