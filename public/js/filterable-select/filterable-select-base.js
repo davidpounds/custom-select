@@ -9,6 +9,7 @@ import {
   selectOption,
   filterOptionsList,
 } from "./option-list.js";
+import { eventFiredOnTarget, makeLabel, makePlaceholder } from "./utils.js";
 
 // #region Types
 /** @typedef {any[]} EventHandler */
@@ -79,12 +80,9 @@ export default class FilterableSelectBase extends HTMLElement {
       this._value.has(o.value),
     );
 
-    if (chosenOptions.length === 0)
-      return [FilterableSelectBase.#makePlaceholder(this.#placeholder)];
+    if (chosenOptions.length === 0) return [makePlaceholder(this.#placeholder)];
 
-    return chosenOptions.map((o) =>
-      FilterableSelectBase.#makeLabel(o, this._multiple),
-    );
+    return chosenOptions.map((o) => makeLabel(o, this._multiple));
   }
 
   /** @type {HTMLElement | null} */
@@ -225,22 +223,19 @@ export default class FilterableSelectBase extends HTMLElement {
    */
   #filterableSelectClickHandler = (event) => {
     const filterInput = /** @type {HTMLInputElement|null} */ (
-      FilterableSelectBase.#eventFiredOnTarget(event, this.#filter)
+      eventFiredOnTarget(event, this.#filter)
     );
     if (filterInput) return;
 
     const selectedOption = /** @type {HTMLOptionElement|null} */ (
-      FilterableSelectBase.#eventFiredOnTarget(event, "option")
+      eventFiredOnTarget(event, "option")
     );
     if (selectedOption) {
       this.#chooseOption(selectedOption);
       return;
     }
 
-    const removeButton = FilterableSelectBase.#eventFiredOnTarget(
-      event,
-      ".remove-button",
-    );
+    const removeButton = eventFiredOnTarget(event, ".remove-button");
     if (removeButton) {
       this.#removeValueFromMultiple(removeButton);
       return;
@@ -252,20 +247,32 @@ export default class FilterableSelectBase extends HTMLElement {
 
   /** @type {EventListener} */
   #filterableSelectKeydownHandler(event) {
+    /** @typedef {typeof ALLOWED_KEYS[keyof ALLOWED_KEYS]} AllowedKeys */
+    const ALLOWED_KEYS = Object.freeze({
+      ESCAPE: "Escape",
+      ARROW_DOWN: "ArrowDown",
+      ARROW_UP: "ArrowUp",
+      ENTER: "Enter",
+      SPACE: " ",
+    });
     const key = /** @type {KeyboardEvent} */ (event).key;
     const focussedOption = /** @type {HTMLElement | null} */ (
       this._slottedOptions.find((option) => option.matches(":focus"))
     );
     const popoverOpen = this.#popover?.matches(":popover-open") ?? false;
+    if (
+      !Object.values(ALLOWED_KEYS).includes(/** @type {AllowedKeys} */ (key))
+    ) {
+      return;
+    }
+    event.preventDefault();
     switch (key) {
       case "Escape":
-        event.preventDefault();
         this.#popover?.hidePopover();
         this.#selectedValueWrapper?.focus();
         break;
       case "ArrowDown":
       case "ArrowUp":
-        event.preventDefault();
         if (!popoverOpen) {
           this.#popover?.showPopover();
           return;
@@ -274,7 +281,6 @@ export default class FilterableSelectBase extends HTMLElement {
         break;
       case "Enter":
       case " ":
-        event.preventDefault();
         if (!popoverOpen) {
           this.#popover?.showPopover();
         } else {
@@ -364,30 +370,6 @@ export default class FilterableSelectBase extends HTMLElement {
   }
 
   /**
-   * @param {Event} event
-   * @param {HTMLElement|string|null} target
-   * @returns {HTMLElement|null}
-   */
-  static #eventFiredOnTarget(event, target) {
-    if (!target) return null;
-
-    if (target instanceof HTMLElement) {
-      return event.composedPath().includes(target) ? target : null;
-    }
-
-    return (
-      /** @type HTMLElement */ (
-        event
-          .composedPath()
-          .find(
-            (element) =>
-              element instanceof HTMLElement && element.matches(target),
-          )
-      ) ?? null
-    );
-  }
-
-  /**
    * @param {"ArrowUp"|"ArrowDown"} key
    * @param {HTMLElement|null} focussedOption
    */
@@ -460,36 +442,6 @@ export default class FilterableSelectBase extends HTMLElement {
 
     this._value.delete(value);
     this.#updateFormValues();
-  }
-
-  /**
-   * @param {string} placeholder
-   * @returns {HTMLElement}
-   */
-  static #makePlaceholder(placeholder) {
-    const placeholderSpan = document.createElement("span");
-    placeholderSpan.innerText = placeholder;
-    return placeholderSpan;
-  }
-
-  /**
-   * @param {HTMLOptionElement} option
-   * @param {boolean} multiple
-   * @returns {HTMLElement}
-   */
-  static #makeLabel(option, multiple) {
-    const { textContent: label, value, selected } = option;
-    const span = document.createElement("span");
-    span.innerText = label;
-    span.classList.add("chosen-value");
-    span.toggleAttribute("data-selected", selected);
-    if (multiple) {
-      span.insertAdjacentHTML(
-        "beforeend",
-        `<button type="button" data-id="${value}" class="remove-button">&times;</button>`,
-      );
-    }
-    return span;
   }
   // #endregion Private methods
 }
