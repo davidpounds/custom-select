@@ -211,11 +211,11 @@ export default class FilterableSelectBase extends HTMLElement {
 
   /** @type {EventListener} */
   #filterableSelectBlurHandler() {
-    window.setTimeout(() => {
-      if (!this.matches(":focus-within")) {
+    window.requestAnimationFrame(() => {
+      if (!this.contains(document.activeElement)) {
         this.#popover?.hidePopover();
       }
-    }, 20);
+    });
   }
   #filterableSelectBlurHandlerBound =
     this.#filterableSelectBlurHandler.bind(this);
