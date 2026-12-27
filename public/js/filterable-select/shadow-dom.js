@@ -68,6 +68,7 @@ export function getShadowRootTemplate(usingApi) {
           overflow-y: auto;
         }
 
+        .optionlike,
         ::slotted(.optionlike),
         ::slotted(option) {
           display: block;

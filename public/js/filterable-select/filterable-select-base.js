@@ -211,11 +211,11 @@ export default class FilterableSelectBase extends HTMLElement {
 
   /** @type {EventListener} */
   #filterableSelectBlurHandler() {
-    // window.requestAnimationFrame(() => {
-    //   if (!this.matches(":focus-within")) {
-    //     this.#popover?.hidePopover();
-    //   }
-    // });
+    window.setTimeout(() => {
+      if (!this.matches(":focus-within")) {
+        this.#popover?.hidePopover();
+      }
+    }, 20);
   }
   #filterableSelectBlurHandlerBound =
     this.#filterableSelectBlurHandler.bind(this);
@@ -224,7 +224,12 @@ export default class FilterableSelectBase extends HTMLElement {
    * @param {Event} event
    */
   #filterableSelectClickHandler = (event) => {
-    const selectedOption = /** @type {HTMLOptionElement} */ (
+    const filterInput = /** @type {HTMLInputElement|null} */ (
+      FilterableSelectBase.#eventFiredOnTarget(event, this.#filter)
+    );
+    if (filterInput) return;
+
+    const selectedOption = /** @type {HTMLOptionElement|null} */ (
       FilterableSelectBase.#eventFiredOnTarget(event, "option")
     );
     if (selectedOption) {
@@ -360,10 +365,12 @@ export default class FilterableSelectBase extends HTMLElement {
 
   /**
    * @param {Event} event
-   * @param {HTMLElement|string} target
+   * @param {HTMLElement|string|null} target
    * @returns {HTMLElement|null}
    */
   static #eventFiredOnTarget(event, target) {
+    if (!target) return null;
+
     if (target instanceof HTMLElement) {
       return event.composedPath().includes(target) ? target : null;
     }
