@@ -121,7 +121,7 @@ export default class FilterableSelectBase extends HTMLElement {
       [this.#filter, "input", this.#filterInputHandlerBound],
       [this.#popover, "beforetoggle", this.#popoverBeforeToggleHandlerBound],
       [this.#popover, "toggle", this.#popoverToggleHandlerBound],
-      [this.#popover, "click", this.#popoverClickHandlerBound],
+      [this, "blur", this.#filterableSelectBlurHandlerBound],
       [this, "click", this.#filterableSelectClickHandlerBound],
       [this, "keydown", this.#filterableSelectKeydownHandlerBound],
     ];
@@ -191,36 +191,6 @@ export default class FilterableSelectBase extends HTMLElement {
   }
   #filterInputHandlerBound = this.#filterInputHandler.bind(this);
 
-  /**
-   * @param {string} filterValue
-   */
-  async #apiOptionFilter(filterValue) {
-    if (!filterValue) {
-      this.#resetOptionsList();
-      return;
-    }
-    const options = (await apiOptionFilter(this.#apiurl, filterValue)) ?? null;
-    if (options !== null) {
-      this.replaceChildren(...options);
-    }
-  }
-
-  /**
-   * @param {string} filterValue
-   */
-  #inlineOptionFilter(filterValue) {
-    if (filterValue) {
-      filterOptionsList(
-        this._slottedOptions,
-        filterValue,
-        this.#popover,
-        this.#createurl,
-      );
-    } else {
-      this.#resetOptionsList();
-    }
-  }
-
   /** @type {EventListener} */
   #popoverBeforeToggleHandler(event) {
     if (/** @type {ToggleEvent} */ (event).newState === "closed") return;
@@ -233,86 +203,44 @@ export default class FilterableSelectBase extends HTMLElement {
   /** @type {EventListener} */
   #popoverToggleHandler(event) {
     const newState = /** @type {ToggleEvent} */ (event).newState;
-    if (newState === "closed") {
-      document.removeEventListener("click", this.#focusOutsideHandlerBound);
-      document.removeEventListener("keydown", this.#focusOutsideHandlerBound);
-      this.#documentFocusHandlersAttached = false;
-      return;
-    }
+    if (newState === "closed") return;
 
-    if (!this.#documentFocusHandlersAttached) {
-      document.addEventListener("click", this.#focusOutsideHandlerBound);
-      document.addEventListener("keydown", this.#focusOutsideHandlerBound);
-      this.#documentFocusHandlersAttached = true;
-    }
     this.#filter?.focus();
   }
   #popoverToggleHandlerBound = this.#popoverToggleHandler.bind(this);
 
   /** @type {EventListener} */
-  #focusOutsideHandler(event) {
-    const target = FilterableSelectBase.#eventFiredOnTarget(event, this);
-    if (target === null) {
-      this.#popover?.hidePopover();
-    }
+  #filterableSelectBlurHandler() {
+    // window.requestAnimationFrame(() => {
+    //   if (!this.matches(":focus-within")) {
+    //     this.#popover?.hidePopover();
+    //   }
+    // });
   }
-  #focusOutsideHandlerBound = this.#focusOutsideHandler.bind(this);
-
-  /** @type {EventListener} */
-  #popoverClickHandler(event) {
-    const selectedOption = /** @type {HTMLOptionElement} */ (
-      FilterableSelectBase.#eventFiredOnTarget(event, "option")
-    );
-    if (!selectedOption) return;
-
-    const value = selectedOption.value;
-    if (value === undefined) return;
-
-    if (this._multiple) {
-      hideElement(selectedOption, true);
-    }
-    this.#addValue(value);
-
-    this._slottedOptions.forEach((option) => {
-      const isSelected = this._value.has(option.value);
-      selectOption(option, isSelected);
-    });
-
-    this.#updateSelectedValueWrapperText();
-    if (this.#filter) {
-      this.#filter.value = "";
-    }
-    event.stopPropagation();
-    this.#popover?.hidePopover();
-  }
-  #popoverClickHandlerBound = this.#popoverClickHandler.bind(this);
+  #filterableSelectBlurHandlerBound =
+    this.#filterableSelectBlurHandler.bind(this);
 
   /**
    * @param {Event} event
    */
   #filterableSelectClickHandler = (event) => {
-    event.preventDefault();
-    const target = FilterableSelectBase.#eventFiredOnTarget(
-      event,
-      ".remove-button",
+    const selectedOption = /** @type {HTMLOptionElement} */ (
+      FilterableSelectBase.#eventFiredOnTarget(event, "option")
     );
-    if (!target) {
-      this.#popover?.togglePopover();
+    if (selectedOption) {
+      this.#chooseOption(selectedOption);
       return;
     }
 
-    const value = target.dataset.id;
-    if (value === undefined) return;
-
-    this.#removeValue(value);
-    this.#updateSelectedValueWrapperText();
-    const matchingOption = this._slottedOptions.find(
-      (option) => option.value === value,
+    const removeButton = FilterableSelectBase.#eventFiredOnTarget(
+      event,
+      ".remove-button",
     );
-    if (matchingOption) {
-      hideElement(matchingOption, false);
-      selectOption(matchingOption, false);
+    if (removeButton) {
+      this.#removeValueFromMultiple(removeButton);
+      return;
     }
+    this.#popover?.togglePopover();
   };
   #filterableSelectClickHandlerBound =
     this.#filterableSelectClickHandler.bind(this);
@@ -355,6 +283,81 @@ export default class FilterableSelectBase extends HTMLElement {
   // #endregion Event handler methods
 
   // #region Private methods
+
+  /**
+   * @param {string} filterValue
+   */
+  async #apiOptionFilter(filterValue) {
+    if (!filterValue) {
+      this.#resetOptionsList();
+      return;
+    }
+    const options = (await apiOptionFilter(this.#apiurl, filterValue)) ?? null;
+    if (options !== null) {
+      this.replaceChildren(...options);
+    }
+  }
+
+  /**
+   * @param {string} filterValue
+   */
+  #inlineOptionFilter(filterValue) {
+    if (filterValue) {
+      filterOptionsList(
+        this._slottedOptions,
+        filterValue,
+        this.#popover,
+        this.#createurl,
+      );
+    } else {
+      this.#resetOptionsList();
+    }
+  }
+
+  /**
+   * @param {HTMLOptionElement} selectedOption
+   * @returns {void}
+   */
+  #chooseOption(selectedOption) {
+    const value = selectedOption.value;
+    if (value === undefined) return;
+
+    if (this._multiple) {
+      hideElement(selectedOption, true);
+    }
+    this.#addValue(value);
+
+    this._slottedOptions.forEach((option) => {
+      const isSelected = this._value.has(option.value);
+      selectOption(option, isSelected);
+    });
+
+    this.#updateSelectedValueWrapperText();
+    if (this.#filter) {
+      this.#filter.value = "";
+    }
+    this.#popover?.hidePopover();
+  }
+
+  /**
+   * @param {HTMLElement} removeButton
+   * @returns {void}
+   */
+  #removeValueFromMultiple(removeButton) {
+    const value = removeButton.dataset.id;
+    if (value === undefined) return;
+
+    this.#removeValue(value);
+    this.#updateSelectedValueWrapperText();
+    const matchingOption = this._slottedOptions.find(
+      (option) => option.value === value,
+    );
+    if (matchingOption) {
+      hideElement(matchingOption, false);
+      selectOption(matchingOption, false);
+    }
+  }
+
   /**
    * @param {Event} event
    * @param {HTMLElement|string} target
