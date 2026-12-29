@@ -46,6 +46,9 @@ export default class FilterableSelectBase extends HTMLElement {
 
   /** @type {boolean} */
   #documentFocusHandlersAttached = false;
+
+  /** @type {AbortController | null} */
+  #apiOptionFilterController = null;
   // #endregion Private and protected properties
 
   // #region Private getters and setters
@@ -159,6 +162,8 @@ export default class FilterableSelectBase extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this.#apiOptionFilterController?.abort();
+    this.#apiOptionFilterController = null;
     this.#EVENT_HANDLERS.forEach(([target, type, handler]) => {
       target?.removeEventListener(type, handler);
     });
@@ -299,11 +304,27 @@ export default class FilterableSelectBase extends HTMLElement {
    * @param {string} filterValue
    */
   async #apiOptionFilter(filterValue) {
+    this.#apiOptionFilterController?.abort();
+    this.#apiOptionFilterController = null;
     if (!filterValue) {
       this.#resetOptionsList();
       return;
     }
-    const options = (await apiOptionFilter(this.#apiurl, filterValue)) ?? null;
+
+    const controller = new AbortController();
+    this.#apiOptionFilterController = controller;
+    const options = await apiOptionFilter(
+      this.#apiurl,
+      filterValue,
+      controller.signal,
+    );
+    if (
+      controller.signal.aborted ||
+      this.#apiOptionFilterController !== controller
+    ) {
+      return;
+    }
+    this.#apiOptionFilterController = null;
     if (options !== null) {
       this.replaceChildren(...options);
     }

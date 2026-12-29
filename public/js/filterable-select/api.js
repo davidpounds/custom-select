@@ -25,9 +25,10 @@ let latestTimestamp = 0;
  * @param {string} [filter=""]
  * @param {number} [page=0]
  * @param {number} [limit=20]
+ * @param {AbortSignal} [signal]
  * @returns {Promise<PaginatedResult | null>}
  */
-async function loadFromApi(url, filter = "", page = 0, limit = 20) {
+async function loadFromApi(url, filter = "", page = 0, limit = 20, signal) {
   if (!url) return null;
 
   try {
@@ -53,13 +54,17 @@ async function loadFromApi(url, filter = "", page = 0, limit = 20) {
         }),
       );
     }
-    const result = await fetch(apiUrl.href);
+    const result = await fetch(apiUrl.href, { signal });
     const data = await result.json();
     return /** @type {PaginatedResult} */ ({
       ...data,
       timestamp: new Date().getTime(),
     });
   } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      return null;
+    }
+
     console.error(error);
   }
   return null;
@@ -68,14 +73,15 @@ async function loadFromApi(url, filter = "", page = 0, limit = 20) {
 /**
  * @param {string} apiUrl
  * @param {string} filterValue
+ * @param {AbortSignal} signal
  * @returns {Promise<HTMLElement[]|null>}
  */
-export async function apiOptionFilter(apiUrl, filterValue) {
+export async function apiOptionFilter(apiUrl, filterValue, signal) {
   const {
     data = [],
     items = 0,
     timestamp = -1,
-  } = (await loadFromApi(apiUrl, filterValue)) ?? {};
+  } = (await loadFromApi(apiUrl, filterValue, 0, 20, signal)) ?? {};
   if (timestamp <= latestTimestamp) return null; // Prevents out-of-order fetch responses messing up the rendering
 
   latestTimestamp = timestamp;
