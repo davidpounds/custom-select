@@ -35,6 +35,9 @@ export default class FilterableSelectBase extends HTMLElement {
   /** @type {ShadowRoot} */
   #shadowRoot;
 
+  /** @type {Set<string>|null} */
+  #initialValue = null;
+
   /** @type {Set<string>} */
   _value = new Set();
 
@@ -43,9 +46,6 @@ export default class FilterableSelectBase extends HTMLElement {
 
   /** @type {boolean} */
   _multiple = false;
-
-  /** @type {boolean} */
-  #documentFocusHandlersAttached = false;
 
   /** @type {AbortController | null} */
   #apiOptionFilterController = null;
@@ -103,12 +103,16 @@ export default class FilterableSelectBase extends HTMLElement {
     return this.#shadowRoot.querySelector("#options-popover");
   }
 
+  /** @type {HTMLSlotElement | null} */
+  get #slot() {
+    return this.#shadowRoot.querySelector("slot");
+  }
+
   /** @type {HTMLOptionElement[]} */
   get _slottedOptions() {
-    const slot = this.#shadowRoot.querySelector("slot");
-    if (!slot) return [];
+    if (!this.#slot) return [];
 
-    const slottedElements = slot.assignedNodes({ flatten: true }) ?? [];
+    const slottedElements = this.#slot.assignedNodes({ flatten: true }) ?? [];
     const options = slottedElements.filter(
       (element) => element instanceof HTMLOptionElement,
     );
@@ -125,6 +129,7 @@ export default class FilterableSelectBase extends HTMLElement {
       [this, "blur", this.#filterableSelectBlurHandlerBound],
       [this, "click", this.#filterableSelectClickHandlerBound],
       [this, "keydown", this.#filterableSelectKeydownHandlerBound],
+      [this.#slot, "slotchange", this.#slotChangedHandlerBound],
     ];
   }
 
@@ -140,6 +145,7 @@ export default class FilterableSelectBase extends HTMLElement {
   set disabled(value) {
     this.#_disabled = Boolean(value);
     disableElement(this, this.#_disabled);
+    this.inert = this.#_disabled;
   }
   // #endregion Public getters and setters
 
@@ -153,6 +159,9 @@ export default class FilterableSelectBase extends HTMLElement {
   }
 
   connectedCallback() {
+    if (this.#initialValue === null) {
+      this.#initialValue = new Set(this._value);
+    }
     this.#updateSelectedValueWrapperText();
     this.#updateFormValues();
     addOptionTabIndex(this._slottedOptions);
@@ -180,6 +189,22 @@ export default class FilterableSelectBase extends HTMLElement {
 
     if (name === "disabled") this.disabled = newValue !== null;
   }
+
+  formResetCallback() {
+    this._value = new Set(this.#initialValue ?? []);
+
+    for (const option of this._slottedOptions) {
+      const selected = this._value.has(option.value);
+      selectOption(option, selected);
+      hideElement(option, this._multiple && selected);
+    }
+
+    this.#updateSelectedValueWrapperText();
+    this.#updateFormValues();
+
+    if (this.#filter) this.#filter.value = "";
+    this.#popover?.hidePopover();
+  }
   // #endregion Lifecycle methods
 
   // #region Event handler methods
@@ -206,6 +231,12 @@ export default class FilterableSelectBase extends HTMLElement {
   /** @type {EventListener} */
   #popoverToggleHandler(event) {
     const newState = /** @type {ToggleEvent} */ (event).newState;
+    if (this.#selectedValueWrapper) {
+      this.#selectedValueWrapper.setAttribute(
+        "aria-expanded",
+        (newState === "open").toString(),
+      );
+    }
     if (newState === "closed") return;
 
     this.#filter?.focus();
@@ -296,6 +327,12 @@ export default class FilterableSelectBase extends HTMLElement {
   }
   #filterableSelectKeydownHandlerBound =
     this.#filterableSelectKeydownHandler.bind(this);
+
+  /** @type {EventListener} */
+  #slotChangedHandler(event) {
+    console.log("Slot change handler");
+  }
+  #slotChangedHandlerBound = this.#slotChangedHandler.bind(this);
   // #endregion Event handler methods
 
   // #region Private methods

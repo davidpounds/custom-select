@@ -46,20 +46,21 @@ export function filterOptionsList(
   popover?.querySelector(".no-records")?.remove();
 
   if (visibleElements === 0) {
-    popover?.insertAdjacentHTML(
-      "beforeend",
-      `<div class="optionlike no-records">No records matched &quot;${filterValue.trim()}&quot;</div>`,
-    );
+    const noRecords = document.createElement("div");
+    noRecords.classList.add("optionlike", "no-records");
+    noRecords.textContent = `No records matched "${filterValue.trim()}"`;
+    popover?.insertAdjacentElement("beforeend", noRecords);
   }
 
   if (visibleElements >= 5 || !createUrl) return;
 
   const url = new URL(createUrl, document.location.href);
   url.searchParams.append("name", filterValue.trim());
-  popover?.insertAdjacentHTML(
-    "beforeend",
-    `<a href="${url}" class="optionlike insert-link">Create new entry for ${filterValue.trim()}</a>`,
-  );
+  const insertLink = document.createElement("a");
+  insertLink.href = url.toString();
+  insertLink.classList.add("optionlike", "insert-link");
+  insertLink.textContent = `Create new entry for ${filterValue.trim()}`;
+  popover?.insertAdjacentElement("beforeend", insertLink);
 }
 
 /**

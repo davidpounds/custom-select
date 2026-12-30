@@ -46,10 +46,12 @@ export function makeLabel(option, multiple) {
   span.classList.add("chosen-value");
   span.toggleAttribute("data-selected", selected);
   if (multiple) {
-    span.insertAdjacentHTML(
-      "beforeend",
-      `<button type="button" data-id="${value}" class="remove-button">&times;</button>`,
-    );
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.dataset.id = value;
+    removeButton.classList.add("remove-button");
+    removeButton.textContent = "×";
+    span.insertAdjacentElement("beforeend", removeButton);
   }
   return span;
 }
