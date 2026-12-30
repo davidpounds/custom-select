@@ -103,3 +103,13 @@ export function addOptionTabIndex(slottedOptions) {
     option.tabIndex = 0;
   });
 }
+
+/**
+ * @param {HTMLOptionElement[]} slottedOptions
+ * @param {Set<string>} value
+ */
+export function addSelected(slottedOptions, value) {
+  slottedOptions.forEach((option) => {
+    selectOption(option, value.has(option.value));
+  });
+}

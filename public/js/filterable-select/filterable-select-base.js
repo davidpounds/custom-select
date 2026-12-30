@@ -8,6 +8,7 @@ import {
   hideElement,
   selectOption,
   filterOptionsList,
+  addSelected,
 } from "./option-list.js";
 import { eventFiredOnTarget, makeLabel, makePlaceholder } from "./utils.js";
 
@@ -347,7 +348,8 @@ export default class FilterableSelectBase extends HTMLElement {
 
   /** @type {EventListener} */
   #slotChangedHandler(event) {
-    console.log("Slot change handler");
+    addOptionTabIndex(this._slottedOptions);
+    addSelected(this._slottedOptions, this._value);
   }
   #slotChangedHandlerBound = this.#slotChangedHandler.bind(this);
   // #endregion Event handler methods
@@ -372,6 +374,7 @@ export default class FilterableSelectBase extends HTMLElement {
         this.#apiurl,
         filterValue,
         controller.signal,
+        this._value,
       );
       if (
         controller.signal.aborted ||

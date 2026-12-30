@@ -17,31 +17,54 @@
  * @param {number} [page=0]
  * @param {number} [limit=20]
  * @param {AbortSignal} [signal]
+ * @param {Set<string>} [value]
  * @returns {Promise<PaginatedResult | null>}
  */
-async function loadFromApi(url, filter = "", page = 0, limit = 20, signal) {
+async function loadFromApi(
+  url,
+  filter = "",
+  page = 0,
+  limit = 20,
+  signal,
+  value,
+) {
   if (!url) return null;
 
   try {
     const apiUrl = new URL(url, document.location.href);
     apiUrl.searchParams.append("_page", page.toFixed(0));
     apiUrl.searchParams.append("_per_page", limit.toFixed(0));
-    if (filter) {
+    const filterWhere = filter
+      ? [
+          {
+            id: {
+              contains: filter,
+            },
+          },
+          {
+            name: {
+              contains: filter,
+            },
+          },
+        ]
+      : [];
+    const valueWhere =
+      value && value.constructor === Set && value.size > 0
+        ? [
+            {
+              id: {
+                in: Array.from(value).join(","),
+              },
+            },
+          ]
+        : [];
+    const where = [...filterWhere, ...valueWhere];
+    if (where.length > 0) {
       apiUrl.searchParams.append(
         "_where",
         JSON.stringify({
-          or: [
-            {
-              id: {
-                contains: filter,
-              },
-            },
-            {
-              name: {
-                contains: filter,
-              },
-            },
-          ],
+          // TODO - add value in here
+          or: where,
         }),
       );
     }
@@ -106,11 +129,12 @@ function checkDataShape(data) {
  * @param {string} apiUrl
  * @param {string} filterValue
  * @param {AbortSignal} signal
+ * @param {Set<string>} value
  * @returns {Promise<HTMLElement[]|null>}
  */
-export async function apiOptionFilter(apiUrl, filterValue, signal) {
+export async function apiOptionFilter(apiUrl, filterValue, signal, value) {
   const { data = [], items = 0 } =
-    (await loadFromApi(apiUrl, filterValue, 0, 20, signal)) ?? {};
+    (await loadFromApi(apiUrl, filterValue, 0, 20, signal, value)) ?? {};
 
   const options = /** @type {HTMLElement[]} */ (
     data.map(({ id, name }) => {

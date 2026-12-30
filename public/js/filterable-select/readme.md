@@ -1,11 +1,5 @@
 # Medium severity
 
-Dynamic light-DOM option changes are not observed
-
-- \_slottedOptions reads options dynamically, but the component has no slotchange listener.
-- Newly added options do not receive keyboard tabindex.
-- Dynamically added/removed options do not update form state or selected labels.
-
 API filtering leaves stale or inconsistent option state
 
 - Network errors leave the previous API response displayed.
