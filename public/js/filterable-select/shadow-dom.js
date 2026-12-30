@@ -60,6 +60,32 @@ export function getShadowRootTemplate(usingApi) {
           position-try-fallbacks: flip-block;
           border: 1px solid #444;
         }
+
+        #options-popover[loading]::before {
+          position: absolute;
+          inset: 0 0 auto 0;
+          block-size: 2px;
+          content: "";
+          background: linear-gradient(90deg, transparent, #e53935, transparent);
+          background-size: 200% 100%;
+          animation: loading-indicator 1s linear infinite;
+        }
+
+        @keyframes loading-indicator {
+          from {
+            background-position: 100% 0;
+          }
+          to {
+            background-position: -100% 0;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          #options-popover[loading]::before {
+            animation: none;
+            background-position: 50% 0;
+          }
+        }
           
         #options-popover slot {
           display: block;

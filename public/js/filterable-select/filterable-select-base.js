@@ -49,6 +49,12 @@ export default class FilterableSelectBase extends HTMLElement {
 
   /** @type {AbortController | null} */
   #apiOptionFilterController = null;
+
+  /** @type {number | null} */
+  #filterInputTimeout = null;
+
+  /** @type {number} */
+  #filterInputDebounceMs = 200;
   // #endregion Private and protected properties
 
   // #region Private getters and setters
@@ -171,6 +177,10 @@ export default class FilterableSelectBase extends HTMLElement {
   }
 
   disconnectedCallback() {
+    if (this.#filterInputTimeout !== null) {
+      window.clearTimeout(this.#filterInputTimeout);
+      this.#filterInputTimeout = null;
+    }
     this.#apiOptionFilterController?.abort();
     this.#apiOptionFilterController = null;
     this.#EVENT_HANDLERS.forEach(([target, type, handler]) => {
@@ -210,12 +220,19 @@ export default class FilterableSelectBase extends HTMLElement {
   // #region Event handler methods
   /** @type {EventListener} */
   #filterInputHandler() {
-    if (!this.#filter) return;
+    if (this.#filterInputTimeout !== null) {
+      window.clearTimeout(this.#filterInputTimeout);
+    }
 
-    const filterValue = this.#filter.value;
-    this.#usingApi
-      ? this.#apiOptionFilter(filterValue)
-      : this.#inlineOptionFilter(filterValue);
+    this.#filterInputTimeout = window.setTimeout(() => {
+      this.#filterInputTimeout = null;
+      if (!this.#filter) return;
+
+      const filterValue = this.#filter.value;
+      this.#usingApi
+        ? this.#apiOptionFilter(filterValue)
+        : this.#inlineOptionFilter(filterValue);
+    }, this.#filterInputDebounceMs);
   }
   #filterInputHandlerBound = this.#filterInputHandler.bind(this);
 
@@ -347,23 +364,29 @@ export default class FilterableSelectBase extends HTMLElement {
       this.#resetOptionsList();
       return;
     }
-
+    this.#popover?.toggleAttribute("loading", true);
     const controller = new AbortController();
     this.#apiOptionFilterController = controller;
-    const options = await apiOptionFilter(
-      this.#apiurl,
-      filterValue,
-      controller.signal,
-    );
-    if (
-      controller.signal.aborted ||
-      this.#apiOptionFilterController !== controller
-    ) {
-      return;
-    }
-    this.#apiOptionFilterController = null;
-    if (options !== null) {
-      this.replaceChildren(...options);
+    try {
+      const options = await apiOptionFilter(
+        this.#apiurl,
+        filterValue,
+        controller.signal,
+      );
+      if (
+        controller.signal.aborted ||
+        this.#apiOptionFilterController !== controller
+      ) {
+        return;
+      }
+      if (options !== null) {
+        this.replaceChildren(...options);
+      }
+    } finally {
+      if (this.#apiOptionFilterController === controller) {
+        this.#apiOptionFilterController = null;
+        this.#popover?.toggleAttribute("loading", false);
+      }
     }
   }
 
@@ -464,6 +487,10 @@ export default class FilterableSelectBase extends HTMLElement {
    * @returns {void}
    */
   #resetOptionsList() {
+    if (this.#usingApi && this.#apiOptionFilterController !== null) {
+      this.#apiOptionFilterController.abort();
+      this.#apiOptionFilterController = null;
+    }
     this._slottedOptions.forEach((option) => {
       const hide = this._multiple ? this._value.has(option.value) : false;
       hideElement(option, hide);

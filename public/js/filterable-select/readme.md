@@ -8,9 +8,8 @@ Dynamic light-DOM option changes are not observed
 
 API filtering leaves stale or inconsistent option state
 
-- Clearing the filter calls resetOptionsList, but a completed API response may replace options afterward.
 - Network errors leave the previous API response displayed.
-- There is no explicit loading or error state.
+- There is no explicit error state.
 
 Reconnect can overwrite runtime selection state
 
