@@ -13,7 +13,7 @@
 
 /**
  * @param {string} url
- * @param {string} [filter=""]
+ * @param {string|null} [filter=null]
  * @param {number} [page=0]
  * @param {number} [limit=20]
  * @param {AbortSignal} [signal]
@@ -22,7 +22,7 @@
  */
 async function loadFromApi(
   url,
-  filter = "",
+  filter = null,
   page = 0,
   limit = 20,
   signal,
@@ -127,7 +127,7 @@ function checkDataShape(data) {
 
 /**
  * @param {string} apiUrl
- * @param {string} filterValue
+ * @param {string|null} filterValue
  * @param {AbortSignal} signal
  * @param {Set<string>} value
  * @returns {Promise<HTMLElement[]|null>}

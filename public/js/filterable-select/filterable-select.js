@@ -30,7 +30,8 @@ export default class FilterableSelect extends FilterableSelectBase {
     const { checkedValues } = getInitialOptionsAndValues(this._slottedOptions);
     if (checkedValues.length === 0) return;
 
-    this._value = new Set([checkedValues.at(0) ?? ""]);
+    const value = checkedValues.at(0) ?? null;
+    this._value = value ? new Set([value]) : new Set();
   }
   // #endregion Private methods
 }

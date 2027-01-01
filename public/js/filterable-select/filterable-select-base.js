@@ -12,8 +12,14 @@ import {
 } from "./option-list.js";
 import { eventFiredOnTarget, makeLabel, makePlaceholder } from "./utils.js";
 
+export const FILTER_TYPE = Object.freeze({
+  INLINE: "inline",
+  API: "api",
+});
+
 // #region Types
 /** @typedef {any[]} EventHandler */
+/** @typedef {typeof FILTER_TYPE[keyof FILTER_TYPE]} FilterType */
 
 // #endregion Types
 
@@ -56,6 +62,9 @@ export default class FilterableSelectBase extends HTMLElement {
 
   /** @type {number} */
   #filterInputDebounceMs = 200;
+
+  /** @type {FilterType} */
+  #filterType = this.#usingApi ? FILTER_TYPE.API : FILTER_TYPE.INLINE;
   // #endregion Private and protected properties
 
   // #region Private getters and setters
@@ -175,6 +184,8 @@ export default class FilterableSelectBase extends HTMLElement {
     this.#EVENT_HANDLERS.forEach(([target, type, handler]) => {
       target?.addEventListener(type, handler);
     });
+    if (this.#usingApi) {
+    }
   }
 
   disconnectedCallback() {
@@ -237,11 +248,14 @@ export default class FilterableSelectBase extends HTMLElement {
   }
   #filterInputHandlerBound = this.#filterInputHandler.bind(this);
 
-  /** @type {EventListener} */
-  #popoverBeforeToggleHandler(event) {
+  /**
+   * @param {Event} event
+   * @returns {Promise<void>}
+   */
+  async #popoverBeforeToggleHandler(event) {
     if (/** @type {ToggleEvent} */ (event).newState === "closed") return;
 
-    this.#resetOptionsList();
+    await this.#resetOptionsList();
   }
   #popoverBeforeToggleHandlerBound =
     this.#popoverBeforeToggleHandler.bind(this);
@@ -363,9 +377,17 @@ export default class FilterableSelectBase extends HTMLElement {
     this.#apiOptionFilterController?.abort();
     this.#apiOptionFilterController = null;
     if (!filterValue) {
-      this.#resetOptionsList();
+      await this.#resetOptionsList();
       return;
     }
+    await this.#loadOptionsFromApi(filterValue);
+  }
+
+  /**
+   * @param {string|null} [filterValue=null]
+   * @returns {Promise<void>}
+   */
+  async #loadOptionsFromApi(filterValue = null) {
     this.#popover?.toggleAttribute("loading", true);
     const controller = new AbortController();
     this.#apiOptionFilterController = controller;
@@ -396,7 +418,7 @@ export default class FilterableSelectBase extends HTMLElement {
   /**
    * @param {string} filterValue
    */
-  #inlineOptionFilter(filterValue) {
+  async #inlineOptionFilter(filterValue) {
     if (filterValue) {
       filterOptionsList(
         this._slottedOptions,
@@ -405,7 +427,7 @@ export default class FilterableSelectBase extends HTMLElement {
         this.#createurl,
       );
     } else {
-      this.#resetOptionsList();
+      await this.#resetOptionsList();
     }
   }
 
@@ -487,12 +509,15 @@ export default class FilterableSelectBase extends HTMLElement {
   }
 
   /**
-   * @returns {void}
+   * @returns {Promise<void>}
    */
-  #resetOptionsList() {
-    if (this.#usingApi && this.#apiOptionFilterController !== null) {
-      this.#apiOptionFilterController.abort();
-      this.#apiOptionFilterController = null;
+  async #resetOptionsList() {
+    if (this.#usingApi) {
+      if (this.#apiOptionFilterController !== null) {
+        this.#apiOptionFilterController.abort();
+        this.#apiOptionFilterController = null;
+      }
+      await this.#loadOptionsFromApi();
     }
     this._slottedOptions.forEach((option) => {
       const hide = this._multiple ? this._value.has(option.value) : false;
